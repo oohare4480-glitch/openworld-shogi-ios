@@ -1,0 +1,65 @@
+# オープンワールド将棋（iPhone アプリ）
+
+作者は Dogu（個人開発。ゲームの中では「yoshi」）。ブラウザのゲーム「オープンワールド将棋」（英語名 Open World Chess。
+https://openworldshogi.com/ ）を、Capacitor で iPhone・iPad のアプリに包んだもの。Mac は無いので、GitHub の Mac で作って
+App Store Connect に上げる（やり方はアルゴリズムチェッカー・To Do集中時計と同じ）。
+
+- バンドル ID: `com.yoshihama.openworldshogi`（チーム ID 42U2S5J3MT）
+- ホーム画面の名前: 「OW将棋」（「オープンワールド将棋」だと長くて「オープンワー…」と切れるため。`tools/build_ios.sh` の `DISPLAY_NAME`）
+- App Store の名前: 「オープンワールド将棋」（`appstore/listing/*.json` の `name`）
+- 版: `VERSION`（App Store の版と同じにする）。ビルド番号は GitHub の実行番号
+
+## 中身
+
+```
+www/                  アプリに入るゲーム。tools/sync_web.py がウェブ版から作る（手で直さない）
+  index.html          ウェブ版の index.html を、アプリ用に少し直したもの（下の「ウェブ版との違い」）
+  fonts/              字体（Google Fonts から読んでいたもの。ゲームで使う文字だけに減らした woff2 と、ライセンスの文）
+  vendor/             React 18.3.1（jsDelivr から読んでいたもの）
+  source.json         どのウェブ版から作ったか（OWS のコミット）
+tools/sync_web.py     ウェブ版（GitHub の oohare4480-glitch/OWS の main）から www/ を作り直す
+tools/make_icon.py    App Store のアイコン（ウェブ版の favicon-512 を 1024px に）と、起動画面の無地の絵を作る
+tools/build_ios.sh    GitHub の Mac で iPhone アプリを作って App Store Connect に上げる
+.github/workflows/ios.yml  上を GitHub Actions で動かす（手で動かす）
+tools/ios.py          Windows から上を動かして待つ。Apple への ID の登録、Secrets、TestFlight のグループも
+tools/asc.py          App Store の掲載（説明文・スクショ・年齢制限・価格・配る国・審査の連絡先）を API で入れる
+tools/make_shots.py   App Store のスクショを作る（www/ のゲームを Chromium で開いて撮る）
+appstore/             アイコン・起動画面・説明文（listing/ja.json・en-US.json）・審査へのメモ
+```
+
+ゲームのサーバー（ネット対戦）は別のリポジトリ `oohare4480-glitch/ows-server`（Render.com で動いている）。アプリもウェブ版と同じサーバーにつなぐ。
+
+## ウェブ版との違い（tools/sync_web.py の PATCHES）
+
+電波がなくても AI 対戦・観戦ができるように、ゲームが外から読み込んでいたものをアプリの中に入れた。
+
+1. 字体（Shippori Mincho B1・Playfair Display・Yuji Syuku）を Google Fonts ではなく `www/fonts/` から読む
+2. React を jsDelivr ではなく `www/vendor/` から読む
+3. 利用規約・プライバシーポリシーのリンクは openworldshogi.com のページを Safari で開く（アプリの中にはそのページが無いため）
+
+ウェブ版を直したら `python tools/sync_web.py` で取り込み、`VERSION` を上げて作り直す。
+ウェブ版の書き方が変わって直しが当たらなくなると、sync_web.py が止まって教えてくれる。
+
+## 出し方
+
+```bash
+python tools/sync_web.py               # ウェブ版の最新を取り込む（必要なときだけ）
+git push
+python tools/ios.py --run upload       # GitHub の Mac で作って上げる（10分ほど）
+python tools/ios.py --status --wait
+python tools/ios.py --builds           # App Store Connect に届いたビルドと TestFlight の状態
+python tools/asc.py --apply            # 説明文・カテゴリ・年齢制限・価格・配る国
+python tools/make_shots.py && python tools/asc.py --shots
+python tools/asc.py --build <番号>
+python tools/asc.py --review <電話番号> # 審査の連絡先（番号はどこにも書き残さない）
+python tools/asc.py --check
+python tools/asc.py --submit           # 審査に出す（本人の了承を得てから）
+```
+
+Apple の API キーは、アルゴリズムチェッカーと同じもの（~/.asc。管理者のキー）。`python tools/ios.py --secrets` で
+このリポジトリの GitHub の Secrets に入れる。**Claude は ~/.asc の中を読まない。**
+
+## 書き方の約束
+
+- コメントや説明は日本語で、専門用語を避けたやさしい言い方にする（アルゴリズムチェッカーと同じ）。
+- ゲームそのもの（遊び方・見た目）は、ウェブ版（OWS）で直す。このリポジトリでは www/ を手で直さない。

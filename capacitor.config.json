@@ -1,0 +1,10 @@
+{
+  "appId": "com.yoshihama.openworldshogi",
+  "appName": "OW将棋",
+  "webDir": "www",
+  "backgroundColor": "#1a0906",
+  "ios": {
+    "contentInset": "never",
+    "preferredContentMode": "mobile"
+  }
+}

@@ -1,0 +1,64 @@
+# オープンワールド将棋の iPhone 版を GitHub の Mac で作る（tools/build_ios.sh）。
+# 自動では動かない。GitHub の「Actions」タブ →「iPhone 版」→「Run workflow」か、
+# Windows から python tools/ios.py --run で動かす。
+#
+# 費用：非公開のリポジトリでは、無料の枠（毎月 $12 分）から Mac 1分あたり $0.062 が引かれる（月に約190分。
+#       アルゴリズムチェッカー・To Do集中時計と同じ枠を使う）。枠を使い切ると止まるだけで、支払い方法を登録していなければ請求は来ない。
+name: iPhone 版
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "convert＝作れるか試すだけ（Apple の鍵は使わない） / upload＝署名して App Store Connect に上げる"
+        type: choice
+        options: [convert, upload]
+        default: convert
+
+# このリポジトリの中身を読むだけ（書き込みはしない）
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    # 普通は10分ほどで終わる。止まったまま動かなくなっても、30分で打ち切る（無料の枠を使い切らないように）
+    timeout-minutes: 30
+    # 日本語の文字を正しく扱うため、文字の設定を UTF-8 にする
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 作れるか試す（鍵は使わない）
+        if: inputs.mode == 'convert'
+        run: bash tools/build_ios.sh convert
+
+      - name: 署名して App Store Connect に上げる
+        if: inputs.mode == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          # 鍵は Mac の一時フォルダにだけ置き、終わったら消す（GitHub の Mac も、使い終わると丸ごと消える）
+          export ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$ASC_KEY_PATH"' EXIT
+          printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH"
+          chmod 600 "$ASC_KEY_PATH"
+          bash tools/build_ios.sh upload
+
+      # 成功しても失敗しても、記録を残す。実行結果の画面の下の「Artifacts」からダウンロードできる。2週間で消える
+      - name: 記録を残す
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-logs-${{ github.run_number }}
+          path: build/logs
+          retention-days: 14
+          if-no-files-found: ignore

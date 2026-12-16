@@ -1,0 +1,7 @@
+node_modules/
+build/
+ios/
+www.new/
+.DS_Store
+__pycache__/
+*.p8

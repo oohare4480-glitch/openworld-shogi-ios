@@ -1,0 +1,3811 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#1a0906">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>オープンワールド将棋【Open World Chess】</title>
+<meta name="description" content="オープンワールド将棋 — 480×480マスの広大な盤面で最大200軍が同時に戦う、新感覚のバトルロワイヤル。将棋ワールドとチェスワールドを選んで、ブラウザですぐ遊べる無料オンラインゲーム。 | Open World Chess — A battle-royale game where up to 200 armies fight simultaneously on a massive 480x480 board. Choose a shogi world or a chess world. Free to play in your browser.">
+<meta property="og:title" content="オープンワールド将棋 | Open World Chess">
+<meta property="og:description" content="480×480マスの広大な盤面で最大200軍が同時に戦う、新感覚のバトルロワイヤル。将棋でもチェスでも遊べる。 A battle-royale with up to 200 armies on a massive board, in shogi or chess. Free to play.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://openworldshogi.com/">
+<meta property="og:image" content="https://openworldshogi.com/favicon-512x512.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="オープンワールド将棋 | Open World Chess">
+<meta name="twitter:description" content="480×480マスの広大な盤面で最大200軍が同時に戦う、新感覚のバトルロワイヤル。将棋でもチェスでも遊べる。A battle-royale with up to 200 armies, in shogi or chess. Free to play.">
+<meta name="twitter:image" content="https://openworldshogi.com/favicon-512x512.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/favicon-512x512.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64">
+<link rel="preload" as="image" href="/wood-grain.jpeg">
+<link href="/fonts/fonts.css" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #1a0906; overscroll-behavior: none; }
+  /* 画面上端の余白。iPhoneでは時計・電波・電池の帯とその少し下がぼかされるので、
+     ホーム画面に追加して開いたとき(standalone)は、さらに下げてぼかしの外に出す。 */
+  :root { --ows-top: env(safe-area-inset-top, 0px); }
+  /* ホーム画面から開いたとき(下のスクリプトが ows-standalone を付ける)。
+     iPhoneは時計・電波の帯の下およそ35pxまでぼかすので、その分さらに下げる。 */
+  :root.ows-standalone { --ows-top: calc(env(safe-area-inset-top, 0px) + 22px); }
+
+  #root { height: 100%; }
+  #boot-error { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 100000; display: none;
+    background: rgba(10,5,5,0.96); color: #FFB3A0; font-family: ui-monospace, monospace; font-size: 12px;
+    padding: 16px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  #boot-error .hint { color: #EAE4D0; font-family: system-ui, sans-serif; font-size: 13px; margin-bottom: 14px; }
+  button, input, select, textarea { font-family: inherit; }
+  @keyframes ows-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+  /* Edge/Chrome が OS 標準の白いスクロールバーを描くのを防ぎ、木目テーマに合わせる */
+  .ows-scroll { scrollbar-width: thin; scrollbar-color: rgba(201,169,106,0.32) transparent; }
+  .ows-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+  .ows-scroll::-webkit-scrollbar-track { background: transparent; }
+  .ows-scroll::-webkit-scrollbar-thumb { background: rgba(201,169,106,0.32); border-radius: 3px; }
+  .ows-scroll::-webkit-scrollbar-thumb:hover { background: rgba(201,169,106,0.55); }
+  .ows-scroll::-webkit-scrollbar-corner { background: transparent; }
+  /* スクロールはできるがバーは出さない(説明文・オーバーレイ用) */
+  .ows-noscroll { scrollbar-width: none; }
+  .ows-noscroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  /* ===== タイトル画面 ===== */
+  .ows-title { position: fixed; inset: 0; z-index: 40; overflow-y: auto; scrollbar-width: none; }
+  .ows-title::-webkit-scrollbar { display: none; }
+  .ows-title-inner {
+    position: relative; box-sizing: border-box; height: 100%; min-height: 560px; width: 100%; max-width: 480px; margin: 0 auto;
+    padding: calc(var(--ows-top) + 14px) 18px calc(env(safe-area-inset-bottom, 0px) + 12px);
+    display: grid; grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(110px, 1fr) auto auto auto;
+    grid-template-areas: "lang" "hero" "switch" "rules" "actions" "note" "foot";
+  }
+  .ows-lang { grid-area: lang; justify-self: end; position: relative; z-index: 2; display: inline-flex; padding: 2px; border-radius: 999px; border: 1px solid rgba(176,140,79,0.55); background: rgba(0,0,0,0.35); }
+  .ows-hero { grid-area: hero; text-align: center; padding-top: clamp(6px, 3vh, 30px); }
+  .ows-h1 {
+    margin: 0; line-height: 1.1; white-space: nowrap;
+    font-family: "Shippori Mincho B1","Hiragino Mincho ProN","Yu Mincho",serif; font-weight: 800;
+    font-size: clamp(26px, 8.6vw, 76px); letter-spacing: 0.02em;
+    background: linear-gradient(180deg, #FFF3CC 0%, #F2D68E 36%, #C99F57 72%, #8B6831 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 0 rgba(0,0,0,0.75)) drop-shadow(0 8px 18px rgba(0,0,0,0.5));
+  }
+  .is-en .ows-h1 { font-family: "Playfair Display", Georgia, serif; font-weight: 700; font-size: clamp(30px, 10.4vw, 84px); letter-spacing: 0; }
+  .ows-orn { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 12px auto 0; max-width: 560px; }
+  .ows-rule { flex: 1; height: 1px; }
+  .ows-rule.l { background: linear-gradient(90deg, transparent, rgba(227,194,126,0.8)); }
+  .ows-rule.r { background: linear-gradient(270deg, transparent, rgba(227,194,126,0.8)); }
+  .ows-sub { font-size: 12px; color: #E3C27E; letter-spacing: 0.3em; padding-left: 0.3em; white-space: nowrap; }
+  .is-en .ows-sub { font-family: "Playfair Display", Georgia, serif; letter-spacing: 0.06em; padding-left: 0; font-size: 13px; }
+  .ows-tag { margin: 8px 0 0; font-size: 13px; color: #C9B896; line-height: 1.6; }
+  .is-en .ows-tag { font-family: "Playfair Display", Georgia, serif; font-style: italic; }
+  .ows-switch { grid-area: switch; display: flex; margin-top: clamp(12px, 2.6vh, 26px); padding: 3px; border-radius: 10px; border: 1px solid rgba(176,140,79,0.6); background: rgba(0,0,0,0.38); }
+  .ows-rules { grid-area: rules; min-height: 0; display: flex; flex-direction: column; margin-top: 12px; position: relative; }
+  .ows-rules::before, .ows-rules::after { content: ""; position: absolute; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(176,140,79,0.75) 12%, rgba(176,140,79,0.75) 88%, transparent); }
+  .ows-rules::before { top: 0; } .ows-rules::after { bottom: 0; }
+  .ows-rules-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain; text-align: left;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%); }
+  .ows-actions { grid-area: actions; margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .ows-note { grid-area: note; font-size: 11px; color: #C9B896; margin-top: 8px; text-align: center; opacity: 0.85; }
+  .ows-foot { grid-area: foot; text-align: center; margin-top: 12px; }
+
+  /* パソコンなど横に広い画面: 中央寄せのまま、全体を横に広げる */
+  @media (min-width: 820px) {
+    .ows-title-inner { max-width: min(980px, 88vw); padding: 22px 32px 18px; }
+    .ows-hero { padding-top: clamp(4px, 3vh, 40px); }
+    .ows-h1 { font-size: min(76px, 6.2vw); }
+    .is-en .ows-h1 { font-size: min(84px, 7vw); }
+    .ows-sub { font-size: 13px; }
+    .ows-tag { font-size: 14px; }
+    .ows-switch { max-width: 560px; width: 100%; justify-self: center; margin-top: clamp(18px, 3.2vh, 32px); }
+    .ows-rules { margin-top: 18px; max-width: 560px; width: 100%; justify-self: center; }
+    .ows-actions { margin-top: 18px; max-width: 560px; width: 100%; justify-self: center; }
+    .ows-foot { margin-top: 16px; }
+  }
+</style>
+</head>
+<body>
+<script>
+  // ホーム画面に追加して開いたかどうか。iPhoneでは display-mode の判定が効かないことがあるので navigator.standalone も見る。
+  (function () {
+    try {
+      var sa = window.navigator.standalone === true ||
+        (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
+      if (sa) document.documentElement.classList.add('ows-standalone');
+    } catch (e) {}
+  })();
+</script>
+<div id="boot-error"></div>
+<div id="root"></div>
+
+<!-- Diagnostics: catches any uncaught error/rejection (e.g. a React render crash)
+     and shows it on screen, instead of a silent blank/black page. -->
+<script>
+  function owsShowBootError(msg) {
+    var el = document.getElementById('boot-error');
+    if (!el) return;
+    if (!el.dataset.inited) {
+      el.dataset.inited = '1';
+      var close = document.createElement('button');
+      close.textContent = '\u2715 \u9589\u3058\u308B';
+      close.style.cssText = 'position:sticky;top:0;float:right;font-size:13px;padding:6px 12px;border-radius:8px;background:rgba(255,255,255,0.1);color:#EAE4D0;border:1px solid #665;';
+      close.onclick = function () { el.style.display = 'none'; };
+      el.appendChild(close);
+      var hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.textContent = 'エラーが発生しました。この内容をスクリーンショットして送ってください:';
+      el.appendChild(hint);
+    }
+    el.style.display = 'block';
+    var p = document.createElement('div');
+    p.textContent = msg;
+    p.style.marginBottom = '8px';
+    p.style.borderBottom = '1px solid #552';
+    p.style.paddingBottom = '8px';
+    el.appendChild(p);
+  }
+  window.addEventListener('error', function (e) {
+    // 別オリジン(CDN等)のスクリプトのエラーは、ブラウザが中身を伏せて
+    // 「Script error.」だけを渡してくる。原因も場所も分からず対処できないうえ、
+    // 実際にはゲームが正常に動いていることがほとんどなので、画面全体を覆わない。
+    if ((e.message === 'Script error.' || e.message === 'Script error') && !e.filename && !(e.error && e.error.stack)) return;
+    var msg = 'JSエラー: ' + (e.message || (e.error && e.error.message) || '不明なエラー');
+    if (e.filename) msg += '\n場所: ' + e.filename + ':' + e.lineno + ':' + e.colno;
+    if (e.error && e.error.stack) msg += '\n' + e.error.stack.split('\n').slice(0, 4).join('\n');
+    owsShowBootError(msg);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var reason = e.reason;
+    var msg = 'Promiseエラー: ' + (reason && reason.message ? reason.message : String(reason));
+    owsShowBootError(msg);
+  });
+</script>
+
+<!-- React (UMD builds, no bundler needed) -->
+<script src="/vendor/react.production.min.js"></script>
+<script src="/vendor/react-dom.production.min.js"></script>
+
+<script>
+const { useRef, useState, useEffect, useCallback } = React;
+
+const MAP_W = 480, MAP_H = 480;
+const ZONE_R_BASE = 4;
+const MOVE_COOLDOWN = 5e3;
+const MARCH_INTERVAL = 15e3;
+const MARCH_TICK_UNIT = MARCH_INTERVAL / 16; // 最小刻み(0.9375秒)。通常は16単位、16倍速は1単位ごとに進軍。
+function marchCountdown(army, t, anchor) {
+  const interval = MARCH_INTERVAL / (army && army.speedMult ? army.speedMult : 1);
+  return Math.max(0, interval - (t - anchor) % interval) / 1e3;
+}
+const AI_PER_FRAME = 4;
+const SPAWN_CHECK_INTERVAL = 8e3;
+const LOOT_RESPAWN_MS = 15e3;    // 残骸を補充する間隔
+const LOOT_RESPAWN_BATCH = 90;   // 1回に湧く上限(=最大 約360枚/分。まばらに増える)
+const SPAWN_CLEAR_MARGIN = 7;
+const CAP = 200;
+const NAME_MAX_LEN = 10;
+const F = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const RV = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const rotV = (dx, dy, f) => {
+  for (let i = 0; i < f; i++) {
+    const t = dx;
+    dx = -dy;
+    dy = t;
+  }
+  return [dx, dy];
+};
+const K = (x, y) => x + "," + y;
+// 盤面(マス→駒)。どの軍の駒がどこにあるかの索引も一緒に持つので、
+// 「この軍の駒はどこ?」を調べるたびに盤面全体(数万マス)を見て回らずに済む。
+const EMPTY_SET = new Set();
+class CellMap extends Map {
+  constructor(entries) {
+    super();
+    this.byOwner = new Map();
+    if (entries) for (const [k, v] of entries) this.set(k, v);
+  }
+  set(k, v) {
+    const old = super.get(k);
+    if (old) {
+      if (old === v) return this;
+      const s0 = this.byOwner.get(old.owner);
+      if (s0) s0.delete(k);
+    }
+    let s1 = this.byOwner.get(v.owner);
+    if (!s1) this.byOwner.set(v.owner, s1 = new Set());
+    s1.add(k);
+    return super.set(k, v);
+  }
+  delete(k) {
+    const old = super.get(k);
+    if (old) {
+      const s0 = this.byOwner.get(old.owner);
+      if (s0) s0.delete(k);
+    }
+    return super.delete(k);
+  }
+  clear() { this.byOwner.clear(); super.clear(); }
+  keysOf(owner) { return this.byOwner.get(owner) || EMPTY_SET; }
+  countOf(owner) { const s = this.byOwner.get(owner); return s ? s.size : 0; }
+}
+function coordsOf(cells, owner) {
+  const out = [];
+  for (const k of cells.keysOf(owner)) {
+    const ci = k.indexOf(",");
+    out.push([+k.slice(0, ci), +k.slice(ci + 1)]);
+  }
+  return out;
+}
+
+// ===== ワールドの種類 =====
+// "shogi" = 将棋ワールド / "chess" = チェスワールド。同時に動くワールドは1つだけなので、
+// 今のワールドの種類をここに持ち、駒の動き・見た目・可動域の形を切り替える。
+let owsVariant = "shogi";
+const isChess = () => owsVariant === "chess";
+const isMixed = () => owsVariant === "mixed";
+// 今のワールド(駒の持ち主の軍が将棋軍かチェス軍かを調べるのに使う)
+let owsWorldRef = null;
+// 軍の種類("shogi" / "chess")。将棋×チェスのワールドでは軍ごとに違う。
+function kindOfOwner(owner) {
+  if (owsVariant !== "mixed") return owsVariant === "chess" ? "chess" : "shogi";
+  const a = owsWorldRef && owsWorldRef.armies ? owsWorldRef.armies[owner] : null;
+  return a && a.kind === "chess" ? "chess" : "shogi";
+}
+const CHESS_ONLY = { Q: 1, CN: 1, CP: 1 };
+const SHOGI_ONLY = { P: 1, L: 1, N: 1, S: 1, G: 1 };
+// 駒をチェスの見た目で描くか。キング・ルーク・ビショップ(=玉・飛・角)は持ち主の軍の種類で決める。
+function pieceIsChessStyle(t, owner) {
+  if (CHESS_ONLY[t]) return true;
+  if (SHOGI_ONLY[t]) return false;
+  return kindOfOwner(owner) === "chess";
+}
+const kingWord = () => isChess() ? tr("キング", "king") : isMixed() ? tr("王・キング", "king") : tr("玉", "king");
+// ===== 表示言語 =====
+// "ja" = 日本語 / "en" = English。タイトル画面で切り替え、端末に覚えておく。
+let owsLang = (() => {
+  try {
+    const saved = localStorage.getItem("owsLang");
+    if (saved === "ja" || saved === "en") return saved;
+  } catch (e) {}
+  return (navigator.language || "ja").toLowerCase().startsWith("ja") ? "ja" : "en";
+})();
+const tr = (ja, en) => owsLang === "en" ? en : ja;
+
+// シミュレーション用の仮想時計。倍率を変えても、それまでに進んだ仮想時間は
+// そのまま引き継ぐ(rebase する)ので、時間が飛んだり巻き戻ったりしない。
+// now() を使っている処理(進軍間隔・一手クールダウン・残骸の補充など)は
+// すべて自動的に同じ倍率で動く。倍率0にすると全体が止まる(一時停止)。
+let owsTimeScale = 1;
+let owsVirtBase = Date.now();
+let owsRealBase = Date.now();
+const now = () => owsVirtBase + (Date.now() - owsRealBase) * owsTimeScale;
+function owsSetTimeScale(s) {
+  owsVirtBase = now();
+  owsRealBase = Date.now();
+  owsTimeScale = s;
+}
+function zoneRadiusFor(army) {
+  return ZONE_R_BASE + Math.floor(army.growth != null ? army.growth : (army.kills || 0));
+}
+// 可動域の一辺のマス数(将棋は 9,11,13… / チェスは 8,10,12…)
+function zoneSideFor(army) {
+  const r = Math.min(zoneRadiusFor(army), ZONE_R_MAX);
+  return army.kind === "chess" ? 2 * r : 2 * r + 1;
+}
+// 自分より格上を倒すと多めに、格下を狩ると下限(0.15)まで薄くなる伸び係数。
+function killGain(myKills, victimKills) {
+  const diff = (victimKills || 0) - (myKills || 0);
+  if (diff >= 0) return 1 + Math.min(1, diff * 0.05);
+  return Math.max(0.15, 1 + diff * 0.03);
+}
+// 討王数(表示用)は+1、縄張り拡大(growth)は相手の強さに応じて別枠で加算する。
+function addKillGrowth(army, victimKills) {
+  const myKills = army.kills || 0;
+  if (army.growth == null) army.growth = myKills;
+  army.kills = myKills + 1;
+  army.growth += killGain(myKills, victimKills);
+}
+const STEPS = {
+  P: [[0, -1]],
+  N: [[-1, -2], [1, -2]],
+  S: [[0, -1], [-1, -1], [1, -1], [-1, 1], [1, 1]],
+  G: [[0, -1], [-1, -1], [1, -1], [-1, 0], [1, 0], [0, 1]],
+  K: [[0, -1], [-1, -1], [1, -1], [-1, 0], [1, 0], [0, 1], [-1, 1], [1, 1]]
+};
+const SLIDES = { L: [[0, -1]], B: [[1, 1], [1, -1], [-1, 1], [-1, -1]], R: [[0, -1], [0, 1], [1, 0], [-1, 0]] };
+// チェスの駒。キング(K)・ルーク(R)・ビショップ(B)は将棋の玉・飛・角(成る前)と同じ動きなので記号を共用する。
+// クイーン(Q)・ナイト(CN)・ポーン(CP)はチェス専用。
+const CHESS_QUEEN_SLIDES = [[0, -1], [0, 1], [1, 0], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const CHESS_KNIGHT_STEPS = [[-1, -2], [1, -2], [-2, -1], [2, -1], [-2, 1], [2, 1], [-1, 2], [1, 2]];
+const GOLDLIKE = { P: 1, L: 1, N: 1, S: 1 };
+const PROMOTABLE = { P: 1, L: 1, N: 1, S: 1, B: 1, R: 1 };
+const VAL = { P: 1, L: 3, N: 3, S: 5, G: 6, B: 8, R: 10, K: 1e3, Q: 9, CN: 3, CP: 1 };
+const KANJI = { P: "歩", L: "香", N: "桂", S: "銀", G: "金", B: "角", R: "飛" };
+const PKANJI = { P: "と", L: "杏", N: "圭", S: "全", B: "馬", R: "竜" };
+// \uFE0E を付けて、iPhone などで絵文字ではなく文字として描かせる
+const CHESS_GLYPH = { K: "\u265A\uFE0E", Q: "\u265B\uFE0E", R: "\u265C\uFE0E", B: "\u265D\uFE0E", CN: "\u265E\uFE0E", CP: "\u265F\uFE0E" };
+const CHESS_JA = { K: "キング", Q: "クイーン", R: "ルーク", B: "ビショップ", CN: "ナイト", CP: "ポーン" };
+const kanjiOf = (p, playerId) => {
+  if (pieceIsChessStyle(p.t, p.owner)) return CHESS_GLYPH[p.t] || "?";
+  if (p.t === "K") {
+    // 王将か玉将かは軍ごとにランダム(自軍も含む)。決まっていない時(ネット対戦)は自軍だけ「玉」。
+    const a = owsWorldRef && owsWorldRef.armies ? owsWorldRef.armies[p.owner] : null;
+    if (a && a.kingKanji) return a.kingKanji;
+    return p.owner === playerId ? "玉" : "王";
+  }
+  return (p.promoted && PKANJI[p.t]) || KANJI[p.t] || "?";
+};
+// メッセージ用の駒の呼び名
+const CHESS_EN = { K: "king", Q: "queen", R: "rook", B: "bishop", CN: "knight", CP: "pawn" };
+const pieceWord = (p, playerId) => pieceIsChessStyle(p.t, p.owner) ? (owsLang === "en" ? CHESS_EN[p.t] || "piece" : CHESS_JA[p.t] || "駒") : kanjiOf(p, playerId);
+// 持ち駒ボタンの表示
+// 白側の軍の持ち駒は白い駒の記号で表示する(打った駒は自軍の色になるので、持ち駒の時点で自軍の色にそろえる)
+const CHESS_GLYPH_WHITE = { K: "\u2654\uFE0E", Q: "\u2655\uFE0E", R: "\u2656\uFE0E", B: "\u2657\uFE0E", CN: "\u2658\uFE0E", CP: "\u2659\uFE0E" };
+function sideOfOwner(owner) {
+  const a = owsWorldRef && owsWorldRef.armies ? owsWorldRef.armies[owner] : null;
+  return a && a.chessSide ? a.chessSide : null;
+}
+// 持ち駒ボタンのチェスの駒は、盤上と同じ絵で、その軍の色(白/黒)で描いた小さな画像にする。
+// (文字の駒記号だと、ボタンの文字色で塗られてしまい、黒い軍でも白っぽく見えていた)
+const HAND_ICON_CACHE = new Map();
+function chessHandIconURL(t, light, accent) {
+  const key = t + "|" + (light ? 1 : 0) + "|" + accent;
+  let url = HAND_ICON_CACHE.get(key);
+  if (url) return url;
+  try {
+    const c = document.createElement("canvas");
+    c.width = c.height = 72;
+    const x = c.getContext("2d");
+    x.scale(0.72 * 1.1, 0.72 * 1.1);
+    x.translate(-4.5, -6);
+    drawChessPiece(x, t, light, accent, makeChessGrads(x), true);
+    url = c.toDataURL("image/png");
+  } catch (e) { url = ""; }
+  HAND_ICON_CACHE.set(key, url);
+  return url;
+}
+function handIcon(t, owner, h) {
+  if (!pieceIsChessStyle(t, owner)) return handLabel(t, owner);
+  const a = owsWorldRef && owsWorldRef.armies ? owsWorldRef.armies[owner] : null;
+  const light = a && a.chessSide ? a.chessSide === "white" : true;
+  const accent = a ? (owsWorldRef.playerId === owner ? PLAYER_COLOR.chip : a.color.chip) : PLAYER_COLOR.chip;
+  const url = chessHandIconURL(t, light, accent);
+  if (!url) return handLabel(t, owner);
+  return h("img", { src: url, alt: handLabel(t, owner), draggable: false, style: { width: 22, height: 22, display: "inline-block", verticalAlign: "middle", pointerEvents: "none" } });
+}
+const handLabel = (t, owner) => pieceIsChessStyle(t, owner)
+  ? ((sideOfOwner(owner) === "white" ? CHESS_GLYPH_WHITE[t] : CHESS_GLYPH[t]) || "?")
+  : (KANJI[t] || (t === "K" ? "王" : "?"));
+// 取られた駒が持ち駒になるときの種類(ポーンから昇格したクイーンはポーンに戻る)
+const handTypeOf = (p) => p.fromPawn ? "CP" : p.t;
+// ポーンはどの軍が持っていてもクイーンに昇格。チェス軍の駒は(ポーン以外)成らない。将棋軍の駒は将棋と同じく成る。
+function isPromotable(t, owner) {
+  if (t === "CP") return true;
+  if (kindOfOwner(owner) === "chess") return false;
+  return !!PROMOTABLE[t];
+}
+// 成れるかどうか。
+//  将棋の駒: 本物の将棋の「敵陣」と同じ考え方で、敵の可動域に入る・可動域の中で動く・可動域から出るときに成る。
+//           (動く前か動いた先のどちらかが敵の可動域の中なら成る。駒を取っただけでは成らない)
+//  チェスのポーン: 敵の可動域に入るとクイーンに昇格。
+function promoCheck(mover, victim, fx, fy, tx, ty, armyId, zones) {
+  if (!mover || !isPromotable(mover.t, mover.owner) || mover.promoted) return false;
+  if (mover.t === "CP") return isInHostileZone(tx, ty, armyId, zones);
+  return isInHostileZone(tx, ty, armyId, zones) || isInHostileZone(fx, fy, armyId, zones);
+}
+const NAME_POOLS = [
+  { cjk: true, pre: ["レッド", "ブルー", "ゴールデン", "シルバー", "ブラック", "クリムゾン", "アズール", "シャドウ", "サンダー", "オーロラ"], suf: ["ウィング", "ファング", "ブレード", "クロー", "ホーク", "ウルフ", "ライオン", "タイガー", "ガード", "フリート"] },
+  { cjk: false, pre: ["Red", "Blue", "Golden", "Silver", "Black", "Crimson", "Azure", "Shadow", "Thunder", "Storm"], suf: ["Wing", "Fang", "Blade", "Claw", "Hawk", "Wolf", "Lion", "Tiger", "Guard", "Fleet"] },
+  { cjk: false, pre: ["Rouge", "Bleu", "Doré", "Argent", "Noir", "Cramoisi", "Azur", "Ombre", "Tonnerre", "Orage"], suf: ["Aile", "Croc", "Lame", "Griffe", "Faucon", "Loup", "Lion", "Tigre", "Garde", "Flotte"] },
+  { cjk: false, pre: ["Rojo", "Azul", "Dorado", "Plata", "Negro", "Carmesí", "Celeste", "Sombra", "Trueno", "Tormenta"], suf: ["Ala", "Colmillo", "Espada", "Garra", "Halcón", "Lobo", "León", "Tigre", "Guardia", "Flota"] },
+  { cjk: false, pre: ["Rot", "Blau", "Gold", "Silber", "Schwarz", "Karmesin", "Azur", "Schatten", "Donner", "Sturm"], suf: ["Schwinge", "Fang", "Klinge", "Kralle", "Falke", "Wolf", "Löwe", "Tiger", "Wache", "Flotte"] },
+  { cjk: true, pre: ["赤", "蒼", "金", "銀", "黒", "紅", "碧", "影", "雷", "嵐"], suf: ["翼", "牙", "刃", "爪", "鷹", "狼", "獅", "虎", "衛", "隊"] },
+  { cjk: false, pre: ["Красный", "Синий", "Золотой", "Серебряный", "Чёрный", "Багровый", "Лазурный", "Тёмный", "Громовой", "Штормовой"], suf: ["Крыло", "Клык", "Клинок", "Коготь", "Ястреб", "Волк", "Лев", "Тигр", "Страж", "Флот"] },
+  { cjk: false, pre: ["أحمر", "أزرق", "ذهبي", "فضي", "أسود", "قرمزي", "سماوي", "ظل", "رعد", "عاصفة"], suf: ["جناح", "ناب", "نصل", "مخلب", "صقر", "ذئب", "أسد", "نمر", "حارس", "أسطول"] }
+];
+function pickName() {
+  const pool = NAME_POOLS[Math.floor(Math.random() * NAME_POOLS.length)];
+  const pre = pool.pre[Math.floor(Math.random() * pool.pre.length)];
+  const suf = pool.suf[Math.floor(Math.random() * pool.suf.length)];
+  const raw = pool.cjk ? pre + suf : pre + " " + suf;
+  return raw.length > NAME_MAX_LEN ? raw.slice(0, NAME_MAX_LEN) : raw;
+}
+function generateNames(n) {
+  const used = new Set(), out = [];
+  while (out.length < n) {
+    const name = generateOneName(used);
+    used.add(name);
+    out.push(name);
+  }
+  return out;
+}
+function generateOneName(existingNames) {
+  // 作れる名前は有限(800通り)なので、「未使用が出るまで引き直す」だと
+  // 使い切った瞬間に無限ループしてページごと固まる。必ず有限回で返す。
+  for (let i = 0; i < 200; i++) {
+    const name = pickName();
+    if (!existingNames.has(name)) return name;
+  }
+  const base = pickName();
+  for (let n = 2; n < 10000; n++) {
+    const suffix = String(n);
+    const cand = base.slice(0, Math.max(1, NAME_MAX_LEN - suffix.length)) + suffix;
+    if (!existingNames.has(cand)) return cand;
+  }
+  return base.slice(0, Math.max(1, NAME_MAX_LEN - 4)) + Math.random().toString(36).slice(2, 6);
+}
+const BAD_WORDS = [
+  "fuck", "shit", "bitch", "asshole", "cunt", "nigger", "faggot",
+  "馬鹿", "ばか", "バカ", "阿呆", "アホ", "あほ", "クソ", "くそ", "糞", "死ね", "しね", "殺す", "ころす",
+  "きもい", "キモい", "気持ち悪い", "うざい", "ウザい", "ぶす", "ブス", "デブ", "でぶ", "やろう", "野郎",
+  "てめえ", "テメエ", "ごみ", "ゴミ", "カス", "かす"
+];
+function filterProfanity(text) {
+  let out = text;
+  for (const w of BAD_WORDS) out = out.replace(new RegExp(w, "gi"), "*".repeat(w.length));
+  return out;
+}
+const PLAYER_COLOR = { fill: "#DEC48A", edge: "#4a3417", text: "#241a0e", prom: "#B3392B", zone: "rgba(233,208,150,0.13)", zoneEdge: "rgba(201,169,106,0.6)", chip: "#C9A96A" };
+// 腕前の分布。大半は平凡で、一握りだけ飛び抜けて上手い。
+function makeSkill() {
+  const u = Math.random();
+  if (u < 0.55) return 0.25 + Math.random() * 0.25;  // 平凡  0.25〜0.50
+  if (u < 0.85) return 0.50 + Math.random() * 0.20;  // 中堅  0.50〜0.70
+  if (u < 0.97) return 0.70 + Math.random() * 0.18;  // 手練  0.70〜0.88
+  return 0.88 + Math.random() * 0.12;                // 名手  0.88〜1.00
+}
+function makeColor(i) {
+  const h = Math.round(i * 137.508 % 360);
+  return {
+    fill: `hsl(${h},34%,26%)`,
+    edge: `hsl(${h},55%,9%)`,
+    text: `hsl(${h},28%,88%)`,
+    prom: `hsl(${(h + 45) % 360},95%,72%)`,
+    zone: `hsla(${h},60%,55%,0.14)`,
+    zoneEdge: `hsla(${h},55%,42%,0.65)`,
+    chip: `hsl(${h},60%,38%)`
+  };
+}
+if (typeof document !== "undefined" && !window.__owsGuardInstalled) {
+  window.__owsGuardInstalled = true;
+  const style = (el) => {
+    if (el) {
+      el.style.touchAction = "none";
+      el.style.overscrollBehavior = "none";
+    }
+  };
+  style(document.documentElement);
+  if (document.body) style(document.body);
+  else document.addEventListener("DOMContentLoaded", () => style(document.body), { once: true });
+  const guard = (e) => {
+    const t = e.target;
+    if (t && t.closest && t.closest("button, input, .ows-scroll")) return;
+    e.preventDefault();
+  };
+  document.addEventListener("touchstart", guard, { passive: false });
+  document.addEventListener("touchmove", guard, { passive: false });
+}
+// moveOnly: 空きマスにだけ動ける / capOnly: 敵駒を取るときだけ動ける(チェスのポーン)
+function pieceMoveVectors(p) {
+  const t = p.t, pr = p.promoted;
+  if (t === "Q") return { steps: [], slides: CHESS_QUEEN_SLIDES };
+  if (t === "CN") return { steps: CHESS_KNIGHT_STEPS, slides: [] };
+  if (t === "CP") return { steps: [], slides: [], moveOnly: [[0, -1]], capOnly: [[-1, -1], [1, -1]] };
+  if (t === "K") return { steps: STEPS.K, slides: [] };
+  if (t === "G") return { steps: STEPS.G, slides: [] };
+  if (pr) {
+    if (GOLDLIKE[t]) return { steps: STEPS.G, slides: [] };
+    if (t === "B") return { steps: [[0, -1], [0, 1], [1, 0], [-1, 0]], slides: SLIDES.B };
+    if (t === "R") return { steps: [[1, 1], [1, -1], [-1, 1], [-1, -1]], slides: SLIDES.R };
+  }
+  if (t === "P") return { steps: STEPS.P, slides: [] };
+  if (t === "N") return { steps: STEPS.N, slides: [] };
+  if (t === "S") return { steps: STEPS.S, slides: [] };
+  return { steps: [], slides: SLIDES[t] || [] };
+}
+// 初期配置。将棋は3段×9筋、チェスは2段×8列(キングとクイーンが中央)。
+// どちらも配列の x=4 が王/キングで、そこが軍の中心になる。
+const SHOGI_BACK = ["L", "N", "S", "G", "K", "G", "S", "N", "L"];
+const CHESS_BACK = ["R", "CN", "B", "Q", "K", "B", "CN", "R"];
+function makeGrid(owner, kind) {
+  if ((kind || kindOfOwner(owner)) === "chess") {
+    const g = [[], []];
+    for (let x = 0; x < 8; x++) {
+      g[0][x] = { t: CHESS_BACK[x], promoted: false, owner };
+      g[1][x] = { t: "CP", promoted: false, owner };
+    }
+    return g;
+  }
+  const g = [[], [], []];
+  for (let x = 0; x < 9; x++) {
+    g[0][x] = { t: SHOGI_BACK[x], promoted: false, owner };
+    g[1][x] = null;
+    g[2][x] = { t: "P", promoted: false, owner };
+  }
+  g[1][1] = { t: "B", promoted: false, owner };
+  g[1][7] = { t: "R", promoted: false, owner };
+  return g;
+}
+function armyFootprint(center, facing, kind) {
+  const f = F[facing], r = RV[facing];
+  const anchor = [center[0] - r[0] * 4, center[1] - r[1] * 4];
+  const out = [];
+  const grid = makeGrid(0, kind);
+  for (let y = 0; y < grid.length; y++) for (let x = 0; x < grid[y].length; x++) {
+    if (!grid[y][x]) continue;
+    out.push(K(anchor[0] + r[0] * x + f[0] * y, anchor[1] + r[1] * x + f[1] * y));
+  }
+  return out;
+}
+function footprintBlocked(W, center, facing, kind) {
+  for (const k of armyFootprint(center, facing, kind)) {
+    const p = W.cells.get(k);
+    if (!p) continue;
+    const oa = W.armies[p.owner];
+    if (oa && oa.alive) return true;
+  }
+  return false;
+}
+function placeArmyCentered(cells, armyId, center, facing, kind) {
+  const f = F[facing], r = RV[facing];
+  const anchor = [center[0] - r[0] * 4, center[1] - r[1] * 4];
+  const grid = makeGrid(armyId, kind);
+  for (let y = 0; y < grid.length; y++) for (let x = 0; x < grid[y].length; x++) {
+    const p = grid[y][x];
+    if (!p) continue;
+    cells.set(K(anchor[0] + r[0] * x + f[0] * y, anchor[1] + r[1] * x + f[1] * y), p);
+  }
+}
+function relocateArmy(W, a, center, facing) {
+  const doomed = [];
+  for (const k of W.cells.keysOf(a.id)) doomed.push(k);
+  for (const k of doomed) W.cells.delete(k);
+  a.facing = facing;
+  a.zf = facing;
+  a.center = [center[0], center[1]];
+  placeArmyCentered(W.cells, a.id, a.center, facing, a.kind);
+  a.kingKey = K(center[0], center[1]);
+  a.zone = null;
+  refreshZone(a);
+}
+// 各軍が覚えている玉の位置(kingKey)を確かめるだけで済めば、盤面全体を走査しない。
+function buildKingIndex(cells, armies) {
+  if (armies) {
+    const fast = new Map();
+    let ok = true;
+    for (const a of armies) {
+      if (!a.alive || a.neutral) continue;
+      const kk = a.kingKey;
+      const p = kk ? cells.get(kk) : null;
+      if (!p || p.t !== "K" || p.owner !== a.id) { ok = false; break; }
+      const ci = kk.indexOf(",");
+      fast.set(a.id, [+kk.slice(0, ci), +kk.slice(ci + 1)]);
+    }
+    if (ok) return fast;
+  }
+  const kings = new Map();
+  for (const [k, p] of cells) {
+    if (p.t !== "K") continue;
+    kings.set(p.owner, k.split(",").map(Number));
+    const oa = armies ? armies[p.owner] : null;
+    if (oa && oa.id === p.owner) oa.kingKey = k;
+  }
+  return kings;
+}
+const LOOT_GRID = 16;
+function buildLootGrid(W) {
+  const gw = Math.ceil(MAP_W / LOOT_GRID);
+  const buckets = new Map();
+  for (const [owner, keys] of W.cells.byOwner) {
+    const oa = W.armies[owner];
+    if (oa && oa.alive) continue;
+    for (const k of keys) {
+    const p = { owner };
+    const ci = k.indexOf(",");
+    const x = +k.slice(0, ci), y = +k.slice(ci + 1);
+    const b = (y / LOOT_GRID | 0) * gw + (x / LOOT_GRID | 0);
+    let list = buckets.get(b);
+    if (!list) { list = []; buckets.set(b, list); }
+    list.push(x, y, p.owner);
+    }
+  }
+  return { gw, gh: Math.ceil(MAP_H / LOOT_GRID), buckets };
+}
+function nearestLoot(W, a, grid, minDist) {
+  if (!grid) return null;
+  const R = a.zone.r + 24;
+  const lo = minDist || 0;
+  const cx = a.center[0], cy = a.center[1];
+  const { gw, gh, buckets } = grid;
+  const gcx = cx / LOOT_GRID | 0, gcy = cy / LOOT_GRID | 0;
+  const maxRing = Math.ceil(R / LOOT_GRID);
+  let best = null, bd = Infinity;
+  for (let ring = 0; ring <= maxRing; ring++) {
+    if (best && (ring - 1) * LOOT_GRID > bd) break;
+    for (let gy = gcy - ring; gy <= gcy + ring; gy++) {
+      if (gy < 0 || gy >= gh) continue;
+      const edge = (gy === gcy - ring || gy === gcy + ring);
+      for (let gx = gcx - ring; gx <= gcx + ring; gx++) {
+        if (gx < 0 || gx >= gw) continue;
+        if (!edge && gx !== gcx - ring && gx !== gcx + ring) continue;
+        const list = buckets.get(gy * gw + gx);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i += 3) {
+          if (list[i + 2] === a.id) continue;
+          const dx = list[i] - cx, dy = list[i + 1] - cy;
+          const ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+          if (ax > R || ay > R) continue;
+          const d = ax > ay ? ax : ay;
+          if (d < lo) continue;
+          if (d < bd) { bd = d; best = [list[i], list[i + 1]]; }
+        }
+      }
+    }
+  }
+  return best ? { pos: best, dist: bd } : null;
+}
+// 可動域の範囲を、中心からのずれ [x最小, x最大, y最小, y最大] で返す。
+// 将棋は中心を真ん中にした奇数マス(9×9から)。チェスは偶数マス(8×8から)なので真ん中が取れず、
+// 軍の向きに合わせて「横は左に1マス多く、縦は前に1マス多く」とる(初期配置の8列がちょうど収まる)。
+// 討王で広がる量は将棋と同じ(縦横+2マスずつ)。
+function zoneOffsets(facing, r, kind) {
+  if (kind !== "chess") return [-r, r, -r, r];
+  const rv = RV[facing || 0], fv = F[facing || 0];
+  let xl = Infinity, xh = -Infinity, yl = Infinity, yh = -Infinity;
+  for (const a of [-r, r - 1]) for (const b of [-(r - 1), r]) {
+    const x = rv[0] * a + fv[0] * b, y = rv[1] * a + fv[1] * b;
+    if (x < xl) xl = x;
+    if (x > xh) xh = x;
+    if (y < yl) yl = y;
+    if (y > yh) yh = y;
+  }
+  return [xl, xh, yl, yh];
+}
+function zoneAt(center, r, off) {
+  const [cx, cy] = center;
+  const o = off || [-r, r, -r, r];
+  const x0 = cx + o[0], x1 = cx + o[1];
+  const y0 = cy + o[2], y1 = cy + o[3];
+  const set = {
+    x0, y0, x1, y1,
+    get size() { return (x1 - x0 + 1) * (y1 - y0 + 1); },
+    has(k) {
+      const ci = k.indexOf(",");
+      if (ci < 0) return false;
+      const x = +k.slice(0, ci), y = +k.slice(ci + 1);
+      return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    },
+    *[Symbol.iterator]() {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) yield K(x, y);
+    }
+  };
+  return { cx, cy, r, set };
+}
+const ZONE_R_MAX = Math.floor((Math.min(MAP_W, MAP_H) - 1) / 2);
+function isCommanding(W) {
+  const pa = W.playerId !== null ? W.armies[W.playerId] : null;
+  return !!(pa && pa.alive && !W.myDefeated);
+}
+function focusOwnerOf(W) {
+  return isCommanding(W) ? W.playerId : W.focusId;
+}
+function zoneFits(cx, cy, r, facing, kind) {
+  const o = zoneOffsets(facing, r, kind);
+  return cx + o[0] >= 0 && cy + o[2] >= 0 && cx + o[1] <= MAP_W - 1 && cy + o[3] <= MAP_H - 1;
+}
+function refreshZone(a) {
+  const zr = Math.min(zoneRadiusFor(a), ZONE_R_MAX);
+  // チェス軍の可動域(8×8)は真ん中が取れないので、生まれたときの向きで形を固定する。
+  // 回転するたびに形を変えると、端の列の駒が可動域からはみ出していた。
+  const f = a.zf != null ? a.zf : (a.facing || 0);
+  const o = zoneOffsets(f, zr, a.kind);
+  const cx = Math.max(-o[0], Math.min(MAP_W - 1 - o[1], a.center[0]));
+  const cy = Math.max(-o[2], Math.min(MAP_H - 1 - o[3], a.center[1]));
+  if (cx !== a.center[0] || cy !== a.center[1]) a.center = [cx, cy];
+  if (!a.zone || a.zone.cx !== cx || a.zone.cy !== cy || a.zone.r !== zr || a.zone.f !== f) {
+    a.zone = zoneAt([cx, cy], zr, o);
+    a.zone.f = f;
+  }
+}
+function findSpawnSpot(W, facing, kind) {
+  const margins = [22, 16, 12];
+  const live = [];
+  for (const a of W.armies) if (a.alive && a.zone) live.push(a);
+  for (const clear of margins) {
+    for (let attempt = 0; attempt < 150; attempt++) {
+      const cx = 10 + Math.floor(Math.random() * (MAP_W - 20));
+      const cy = 10 + Math.floor(Math.random() * (MAP_H - 20));
+      let clash = false;
+      for (const a of live) {
+        // その軍の実際の縄張り半径を基準にする(大物の縄張りの中に新人が生まれて即潰されるのを防ぐ)
+        const need = Math.max(clear, (a.zone ? a.zone.r : 0) + 6);
+        if (Math.abs(cx - a.center[0]) <= need && Math.abs(cy - a.center[1]) <= need) {
+          clash = true;
+          break;
+        }
+      }
+      if (clash) continue;
+      if (footprintBlocked(W, [cx, cy], facing, kind)) continue;
+      return [cx, cy];
+    }
+  }
+  return null;
+}
+function armyHasBoardPieces(W, id) {
+  return W.cells.countOf(id) > 0;
+}
+// 軍の「玉か王か」と「チェスの駒の色」を決める。
+// 将棋軍は連動させる(玉の軍は白、王の軍は黒)。持っているチェスの駒の色で玉か王かがわかる。
+// チェス軍は色だけランダム。
+function pickSides(kind) {
+  const kingKanji = Math.random() < 0.5 ? "玉" : "王";
+  const chessSide = kind === "chess" ? (Math.random() < 0.5 ? "white" : "black") : (kingKanji === "玉" ? "white" : "black");
+  return { kingKanji, chessSide };
+}
+function pickArmyKind() {
+  return owsVariant === "mixed" ? (Math.random() < 0.5 ? "shogi" : "chess") : owsVariant === "chess" ? "chess" : "shogi";
+}
+function spawnNewArmy(W, onBoardCache, forceKind) {
+  const facing = Math.floor(Math.random() * 4);
+  const kind = forceKind || pickArmyKind();
+  const center = findSpawnSpot(W, facing, kind);
+  if (!center) return null;
+  const existingNames = new Set();
+  for (const x of W.armies) if (x.alive) existingNames.add(x.name);
+  const t = now();
+  const flankBias = (Math.random() < 0.5 ? -1 : 1) * (3 + Math.floor(Math.random() * 5));
+  const name = generateOneName(existingNames);
+  let onBoard = onBoardCache;
+  if (!onBoard) {
+    onBoard = new Set();
+    for (const [o, keys] of W.cells.byOwner) if (keys.size) onBoard.add(o);
+  }
+  const reuse = W.armies.find((a2) => !a2.alive && !a2.neutral && !onBoard.has(a2.id) && !(W.myDefeated && a2.id === W.playerId));
+  const id = reuse ? reuse.id : W.armies.length;
+  placeArmyCentered(W.cells, id, center, facing, kind);
+  const fresh = {
+    id,
+    kind,
+    ...pickSides(kind),
+    facing,
+    zf: facing,
+    alive: true,
+    hand: {},
+    target: null,
+    marchRel: null,
+    lastMove: t,
+    lastAction: t,
+    center,
+    zone: null,
+    kills: 0,
+    growth: null,
+    skill: makeSkill(),
+    name,
+    color: makeColor(id),
+    flankBias,
+    speedMult: 1,
+    decayNext: 0,
+    decayMult: 1,
+    kingKey: K(center[0], center[1])
+  };
+  if (reuse) Object.assign(reuse, fresh);
+  else W.armies.push(fresh);
+  const a = reuse || fresh;
+  refreshZone(a);
+  return a;
+}
+function legalMovesFrom(cells, x, y, facing, zoneSet, maxSlide) {
+  const p = cells.get(K(x, y));
+  if (!p) return [];
+  const { steps, slides, moveOnly, capOnly } = pieceMoveVectors(p), out = [];
+  for (const [dx, dy] of steps) {
+    const [rx, ry] = rotV(dx, dy, facing), nk = K(x + rx, y + ry);
+    if (!zoneSet.has(nk)) continue;
+    const q = cells.get(nk);
+    if (!q || q.owner !== p.owner) out.push([x + rx, y + ry]);
+  }
+  if (moveOnly) for (const [dx, dy] of moveOnly) {
+    const [rx, ry] = rotV(dx, dy, facing), nk = K(x + rx, y + ry);
+    if (zoneSet.has(nk) && !cells.has(nk)) out.push([x + rx, y + ry]);
+  }
+  if (capOnly) for (const [dx, dy] of capOnly) {
+    const [rx, ry] = rotV(dx, dy, facing), nk = K(x + rx, y + ry);
+    if (!zoneSet.has(nk)) continue;
+    const q = cells.get(nk);
+    if (q && q.owner !== p.owner) out.push([x + rx, y + ry]);
+  }
+  for (const [dx, dy] of slides) {
+    const [rx, ry] = rotV(dx, dy, facing);
+    let nx = x + rx, ny = y + ry, n = 0;
+    while (zoneSet.has(K(nx, ny))) {
+      const q = cells.get(K(nx, ny));
+      if (!q) out.push([nx, ny]);
+      else {
+        if (q.owner !== p.owner) out.push([nx, ny]);
+        break;
+      }
+      if (maxSlide && ++n >= maxSlide) break;
+      nx += rx;
+      ny += ry;
+    }
+  }
+  return out;
+}
+function dropTargets(cells, zoneSet, limit) {
+  const out = [];
+  if (!zoneSet || zoneSet.x1 === void 0) {
+    for (const k of zoneSet || []) if (!cells.has(k)) {
+      const ci = k.indexOf(",");
+      out.push([+k.slice(0, ci), +k.slice(ci + 1)]);
+    }
+    return out;
+  }
+  const { x0, y0, x1, y1 } = zoneSet;
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, area = w * h;
+  const cap = limit || 600;
+  if (area <= 1200) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (!cells.has(K(x, y))) out.push([x, y]);
+    }
+    if (out.length > cap) {
+      for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = out[i]; out[i] = out[j]; out[j] = t;
+      }
+      out.length = cap;
+    }
+    return out;
+  }
+  const seen = new Set();
+  for (let i = 0; i < cap * 8 && out.length < cap; i++) {
+    const x = x0 + Math.floor(Math.random() * w);
+    const y = y0 + Math.floor(Math.random() * h);
+    const k = K(x, y);
+    if (seen.has(k) || cells.has(k)) continue;
+    seen.add(k);
+    out.push([x, y]);
+  }
+  return out;
+}
+const AI_SLIDE_CAP = 12;
+const AI_DROP_SPOTS = 40;
+function allActions(cells, armyId, facing, hand, zoneSet, ownPieces, dropSpots) {
+  const acts = [];
+  for (const [x, y] of ownPieces) {
+    for (const [tx, ty] of legalMovesFrom(cells, x, y, facing, zoneSet, AI_SLIDE_CAP)) acts.push({ kind: "move", fx: x, fy: y, tx, ty });
+  }
+  const keys = Object.keys(hand);
+  if (keys.length) {
+    const dts = dropSpots || dropTargets(cells, zoneSet, AI_DROP_SPOTS);
+    for (const t of keys) for (const [x, y] of dts) acts.push({ kind: "drop", type: t, tx: x, ty: y });
+  }
+  return acts;
+}
+// AIが持ち駒を打つ場所の候補。自玉の周り(3マス以内)と、自玉から敵玉へ向かう前線を必ず候補に入れる。
+function aiDropSpots(cells, zoneSet, myKing, enemyKp, extra) {
+  const out = [], seen = new Set();
+  const add = (x, y) => {
+    if (x < zoneSet.x0 || x > zoneSet.x1 || y < zoneSet.y0 || y > zoneSet.y1) return;
+    const k = K(x, y);
+    if (seen.has(k) || cells.has(k)) return;
+    seen.add(k);
+    out.push([x, y]);
+  };
+  if (myKing) {
+    const kx = myKing[0], ky = myKing[1];
+    for (let r = 1; r <= 3; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r) add(kx + dx, ky + dy);
+      }
+    }
+    if (enemyKp) {
+      const vx = Math.sign(enemyKp[0] - kx), vy = Math.sign(enemyKp[1] - ky);
+      for (let d = 2; d <= 6; d++) for (let w = -2; w <= 2; w++) add(kx + vx * d - vy * w, ky + vy * d + vx * w);
+    }
+  }
+  if (extra) for (const p of extra) add(p[0], p[1]);
+  for (const p of dropTargets(cells, zoneSet, 24)) add(p[0], p[1]);
+  return out;
+}
+// 自陣(可動域)に入ってきた敵の駒と、入ってきた敵玉を価値順に拾う。
+function aiIntruders(W, army, piecesByOwner, limit) {
+  const zs = army.zone.set, out = [];
+  for (const oa of W.armies) {
+    if (oa.id === army.id || !oa.alive || !oa.zone) continue;
+    const oz = oa.zone.set;
+    if (oz.x1 < zs.x0 || oz.x0 > zs.x1 || oz.y1 < zs.y0 || oz.y0 > zs.y1) continue;
+    const pieces = piecesByOwner.get(oa.id);
+    if (!pieces) continue;
+    let seen = 0;
+    for (const pos of pieces) {
+      const x = pos[0], y = pos[1];
+      if (x < zs.x0 || x > zs.x1 || y < zs.y0 || y > zs.y1) continue;
+      if (++seen > 24) break;
+      const p = W.cells.get(K(x, y));
+      if (!p || p.owner === army.id) continue;
+      out.push({ x, y, king: p.t === "K", value: p.t === "K" ? 200 : (VAL[p.t] || 1) * 3 });
+    }
+  }
+  out.sort((a, b) => b.value - a.value);
+  if (out.length > limit) out.length = limit;
+  return out;
+}
+// 迎え撃つための打ち場所。打った瞬間に目標を狙える位置を集める(走り駒は利き線上の空きマスも)。
+function aiInterceptSpots(cells, zoneSet, hand, facing, targets, cap) {
+  const spots = new Map();
+  let n = 0;
+  const addSpot = (x, y, type, value) => {
+    if (x < zoneSet.x0 || x > zoneSet.x1 || y < zoneSet.y0 || y > zoneSet.y1) return false;
+    const k = K(x, y);
+    if (cells.has(k)) return false;
+    let e = spots.get(k);
+    if (!e) {
+      if (n >= cap) return true;
+      n++;
+      e = { x, y, best: 0, types: new Map() };
+      spots.set(k, e);
+    }
+    const prev = e.types.get(type) || 0;
+    if (value > prev) e.types.set(type, value);
+    if (value > e.best) e.best = value;
+    return true;
+  };
+  for (const type of Object.keys(hand)) {
+    const mv = pieceMoveVectors({ t: type, promoted: false });
+    const stepsAll = mv.capOnly ? mv.steps.concat(mv.capOnly) : mv.steps;
+    for (const tg of targets) {
+      for (const st of stepsAll) {
+        const v = rotV(st[0], st[1], facing);
+        addSpot(tg.x - v[0], tg.y - v[1], type, tg.value);
+      }
+      for (const sl of mv.slides) {
+        const v = rotV(sl[0], sl[1], facing);
+        let x = tg.x - v[0], y = tg.y - v[1];
+        for (let d = 0; d < 6; d++) {
+          if (x < zoneSet.x0 || x > zoneSet.x1 || y < zoneSet.y0 || y > zoneSet.y1) break;
+          if (cells.has(K(x, y))) break;
+          addSpot(x, y, type, tg.value);
+          x -= v[0];
+          y -= v[1];
+        }
+      }
+    }
+  }
+  return spots;
+}
+// 可動域は長方形なので、座標の数値比較だけで判定できる。
+function isInHostileZone(tx, ty, ownArmyId, armies) {
+  for (const a of armies) {
+    if (a.id === ownArmyId || !a.alive || !a.zone) continue;
+    const z = a.zone.set;
+    if (tx >= z.x0 && tx <= z.x1 && ty >= z.y0 && ty <= z.y1) return true;
+  }
+  return false;
+}
+function marchInBounds(pieces, dx, dy) {
+  for (const [x, y] of pieces) {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H) return false;
+  }
+  return true;
+}
+function relVector(facing, rel) {
+  const front = F[facing], right = F[(facing + 1) % 4], back = F[(facing + 2) % 4], left = F[(facing + 3) % 4];
+  switch (rel) {
+    case "front": return front;
+    case "back": return back;
+    case "left": return left;
+    case "right": return right;
+    case "frontLeft": return [front[0] + left[0], front[1] + left[1]];
+    case "frontRight": return [front[0] + right[0], front[1] + right[1]];
+    case "backLeft": return [back[0] + left[0], back[1] + left[1]];
+    case "backRight": return [back[0] + right[0], back[1] + right[1]];
+    default: return [0, 0];
+  }
+}
+function marchDirFor(W, a, kings, myPieces, lootGrid) {
+  let dest = null;
+  if (a.id === W.playerId || a.human) {
+    if (!a.marchRel) return null;
+    const [vx, vy] = relVector(a.facing, a.marchRel);
+    let tx = a.center[0], ty = a.center[1];
+    if (vx < 0) tx = 0; else if (vx > 0) tx = MAP_W - 1;
+    if (vy < 0) ty = 0; else if (vy > 0) ty = MAP_H - 1;
+    dest = [tx, ty];
+    if (dest[0] === a.center[0] && dest[1] === a.center[1]) {
+      a.marchRel = null;
+      return null;
+    }
+  } else {
+    let kp = null, bd = Infinity, bdReal = Infinity;
+    const myK = a.kills || 0;
+    for (const [oid, okp] of kings) {
+      if (oid === a.id) continue;
+      const oa = W.armies[oid];
+      if (!oa || !oa.alive) continue;
+      const d = Math.max(Math.abs(okp[0] - a.center[0]), Math.abs(okp[1] - a.center[1]));
+      const gap = Math.max(0, (oa.kills || 0) - myK);
+      const eff = d * (1 + Math.min(3, gap * 0.12));
+      if (eff < bd) {
+        bd = eff;
+        bdReal = d;
+        kp = okp;
+      }
+    }
+    bd = bdReal;
+    const tnow = now();
+    if (a.aiDest && tnow < (a.aiDestHold || 0) && !(kp && bd <= 30)) {
+      const dd = Math.max(Math.abs(a.aiDest[0] - a.center[0]), Math.abs(a.aiDest[1] - a.center[1]));
+      if (dd > 2) dest = a.aiDest;
+      else a.aiDest = null;
+    }
+    if (!dest) {
+      const KING_SEEK_RANGE = 140;
+      if (kp && bd <= KING_SEEK_RANGE) {
+        dest = kp;
+        if (bd > 30) {
+          const dx = kp[0] - a.center[0], dy = kp[1] - a.center[1];
+          if (Math.abs(dx) >= Math.abs(dy)) dest = [kp[0], Math.max(0, Math.min(MAP_H - 1, kp[1] + a.flankBias))];
+          else dest = [Math.max(0, Math.min(MAP_W - 1, kp[0] + a.flankBias)), kp[1]];
+        }
+      } else {
+        const loot = nearestLoot(W, a, typeof lootGrid === "function" ? lootGrid() : lootGrid, a.zone.r + 1);
+        if (loot) dest = loot.pos;
+        else if (kp) dest = kp;
+        else return null;
+      }
+      a.aiDest = dest;
+      a.aiDestHold = tnow + MARCH_INTERVAL * 6;
+    }
+  }
+  if (!dest) return null;
+  const sx = Math.sign(dest[0] - a.center[0]), sy = Math.sign(dest[1] - a.center[1]);
+  const attempts = [];
+  if (sx && sy) attempts.push([sx, sy]);
+  const order = Math.abs(dest[0] - a.center[0]) >= Math.abs(dest[1] - a.center[1]) ? [[sx, 0], [0, sy]] : [[0, sy], [sx, 0]];
+  attempts.push(...order);
+  const zr = Math.min(zoneRadiusFor(a), ZONE_R_MAX);
+  for (const [mx, my] of attempts) {
+    if (!(mx || my)) continue;
+    if (!marchInBounds(myPieces, mx, my)) continue;
+    if (!zoneFits(a.center[0] + mx, a.center[1] + my, zr, a.zf != null ? a.zf : a.facing, a.kind)) continue;
+    return [mx, my];
+  }
+  return null;
+}
+function resolveSimultaneousMarch(W, movers, piecesOf) {
+  const ev = { collisions: [], trampledTotal: 0, kingsKilled: [] };
+  const cells = W.cells;
+  // 持ち上げた駒を「軍・駒・行き先」の3つの配列で持つ(駒ごとにオブジェクトを作らない)
+  const Lm = [], Lp = [], Ld = [];
+  if (piecesOf) {
+    for (const m of movers) {
+      const list = piecesOf.get(m.army.id);
+      if (!list) continue;
+      const id = m.army.id, dx = m.dx, dy = m.dy;
+      for (let i = 0; i < list.length; i++) {
+        const x = list[i][0], y = list[i][1];
+        const k = K(x, y);
+        const p = cells.get(k);
+        if (!p || p.owner !== id) continue;
+        cells.delete(k);
+        Lm.push(m); Lp.push(p); Ld.push(K(x + dx, y + dy));
+      }
+    }
+  } else {
+    const byId = new Map(movers.map((m) => [m.army.id, m]));
+    const liftedKeys = [];
+    for (const [k, p] of cells) {
+      const m = byId.get(p.owner);
+      if (!m) continue;
+      const ci = k.indexOf(",");
+      liftedKeys.push(k);
+      Lm.push(m); Lp.push(p); Ld.push(K(+k.slice(0, ci) + m.dx, +k.slice(ci + 1) + m.dy));
+    }
+    for (const k of liftedKeys) cells.delete(k);
+  }
+  // 行き先ごとにまとめる。衝突したマスだけ配列にする。
+  const byDest = new Map();
+  for (let i = 0; i < Ld.length; i++) {
+    const dk = Ld[i];
+    const cur = byDest.get(dk);
+    if (cur === undefined) byDest.set(dk, i);
+    else if (typeof cur === "number") byDest.set(dk, [cur, i]);
+    else cur.push(i);
+  }
+  for (const [dk, v] of byDest) {
+    let si = v;
+    if (typeof v !== "number") {
+      let total = 0;
+      const weights = new Array(v.length);
+      for (let j = 0; j < v.length; j++) {
+        const ar = Lm[v[j]].army;
+        const w = (0.35 + (ar.skill == null ? 0.6 : ar.skill)) * (1 + Math.min(2.5, (ar.kills || 0) * 0.05));
+        weights[j] = w;
+        total += w;
+      }
+      let pick = Math.random() * total;
+      si = v[v.length - 1];
+      for (let j = 0; j < v.length; j++) {
+        pick -= weights[j];
+        if (pick <= 0) { si = v[j]; break; }
+      }
+      const winArmy = Lm[si].army;
+      for (let j = 0; j < v.length; j++) {
+        const li = v[j];
+        if (li === si) continue;
+        const loserArmy = Lm[li].army, lp = Lp[li];
+        ev.collisions.push({ winner: winArmy, loser: loserArmy, piece: lp });
+        if (lp.t === "K") {
+          ev.kingsKilled.push({ id: loserArmy.id, by: winArmy.id });
+          addKillGrowth(winArmy, loserArmy.kills || 0);
+        }
+      }
+    }
+    const army = Lm[si].army, sp = Lp[si];
+    const occ = cells.get(dk);
+    if (occ && occ.owner !== army.id) {
+      if (occ.t !== "K") army.hand[handTypeOf(occ)] = (army.hand[handTypeOf(occ)] || 0) + 1;
+      ev.trampledTotal++;
+      if (occ.t === "K") {
+        ev.kingsKilled.push({ id: occ.owner, by: army.id });
+        const victimArmy = W.armies[occ.owner];
+        addKillGrowth(army, victimArmy ? victimArmy.kills || 0 : 0);
+      }
+    }
+    cells.set(dk, sp);
+    if (sp.t === "K") army.kingKey = dk;
+  }
+  for (const m of movers) {
+    m.army.center = [m.army.center[0] + m.dx, m.army.center[1] + m.dy];
+    refreshZone(m.army);
+  }
+  return ev;
+}
+function aiWantRotation(W, a, kings) {
+  let kp = null, bd = Infinity;
+  for (const [oid, okp] of kings) {
+    if (oid === a.id) continue;
+    const oa = W.armies[oid];
+    if (!oa || !oa.alive) continue;
+    const d = Math.abs(okp[0] - a.center[0]) + Math.abs(okp[1] - a.center[1]);
+    if (d < bd) {
+      bd = d;
+      kp = okp;
+    }
+  }
+  if (!kp || bd > 26) return 0;
+  const dx = kp[0] - a.center[0], dy = kp[1] - a.center[1];
+  const want = Math.abs(dx) >= Math.abs(dy) ? dx > 0 ? 1 : 3 : dy > 0 ? 2 : 0;
+  if (want === a.facing) return 0;
+  const diff = (want - a.facing + 4) % 4;
+  return diff === 3 ? -1 : 1;
+}
+function buildThreat(W, army, piecesByOwner) {
+  const set = new Set();
+  const zr = army.zone.r + 2;
+  const cx = army.center[0], cy = army.center[1];
+  for (const oa of W.armies) {
+    if (oa.id === army.id || !oa.alive || !oa.zone) continue;
+    const reach = zr + oa.zone.r;
+    if (Math.abs(oa.center[0] - cx) > reach || Math.abs(oa.center[1] - cy) > reach) continue;
+    const pieces = piecesByOwner.get(oa.id);
+    if (!pieces) continue;
+    let seen = 0;
+    for (const [x, y] of pieces) {
+      if (Math.abs(x - cx) > zr || Math.abs(y - cy) > zr) continue;
+      if (++seen > AI_THREAT_PIECES) break;
+      for (const [tx, ty] of legalMovesFrom(W.cells, x, y, oa.facing, oa.zone.set, AI_SLIDE_CAP)) set.add(K(tx, ty));
+      // チェスのポーンは「取るときだけ斜め前」なので、空きマスへの利きも危険地帯として足す
+      const p = W.cells.get(K(x, y));
+      if (p && p.t === "CP") {
+        for (const [dx, dy] of [[-1, -1], [1, -1]]) {
+          const [rx, ry] = rotV(dx, dy, oa.facing);
+          set.add(K(x + rx, y + ry));
+        }
+      }
+    }
+  }
+  return set;
+}
+function hasLocalBusiness(W, army, kings) {
+  if (Object.keys(army.hand).length > 0) return true;
+  for (const [oid, okp] of kings) {
+    if (oid === army.id) continue;
+    const oa = W.armies[oid];
+    if (!oa || !oa.alive) continue;
+    if (Math.max(Math.abs(okp[0] - army.center[0]), Math.abs(okp[1] - army.center[1])) <= army.zone.r + 14) return true;
+  }
+  const zs = army.zone.set;
+  if (zs.size > 1500) {
+    // 可動域が広い軍は、可動域と重なる軍(と残骸)の駒だけを確かめる
+    for (const [owner, keys] of W.cells.byOwner) {
+      if (owner === army.id || !keys.size) continue;
+      const oa = W.armies[owner];
+      if (oa && oa.alive && oa.zone) {
+        const oz = oa.zone.set;
+        if (oz.x1 < zs.x0 - 2 || oz.x0 > zs.x1 + 2 || oz.y1 < zs.y0 - 2 || oz.y0 > zs.y1 + 2) continue;
+      }
+      for (const k of keys) if (zs.has(k)) return true;
+    }
+    return false;
+  }
+  for (const k of zs) {
+    const p = W.cells.get(k);
+    if (p && p.owner !== army.id) return true;
+  }
+  return false;
+}
+const AI_PIECE_CAP = 80;
+const AI_THREAT_PIECES = 60;
+function aiPickAction(W, army, kings, piecesByOwner) {
+  if (!hasLocalBusiness(W, army, kings)) return null;
+  let nearestKp = null, nearestDist = Infinity;
+  for (const [oid, okp] of kings) {
+    if (oid === army.id) continue;
+    const oa = W.armies[oid];
+    if (!oa || !oa.alive) continue;
+    const d = Math.abs(okp[0] - army.center[0]) + Math.abs(okp[1] - army.center[1]);
+    if (d < nearestDist) {
+      nearestDist = d;
+      nearestKp = okp;
+    }
+  }
+  const myKing0 = kings.get(army.id);
+  let mine = piecesByOwner.get(army.id) || [];
+  // 盤上の配置駒(王以外)が足りているか。減ったら持ち駒を打って立て直す判断に使う。
+  const boardCount = Math.max(0, mine.length - 1);
+  const zs0 = army.zone.set;
+  const boardWant = Math.min(Math.floor((zs0.x1 - zs0.x0 + 1) * (zs0.y1 - zs0.y0 + 1) * 0.3), 16 + (army.kills || 0) * 6);
+  const boardDeficit = boardWant > 0 ? Math.max(0, 1 - boardCount / boardWant) : 0;
+  const skill0 = army.skill == null ? 0.6 : army.skill;
+  const cap = Math.round((AI_PIECE_CAP + Math.min(120, army.kills || 0)) * (0.45 + skill0 * 0.75));
+  if (mine.length > cap) {
+    const takeNear = (list, kx, ky, n) => {
+      const BUCKET = 16, buckets = [];
+      for (const p of list) {
+        const d = (Math.abs(p[0] - kx) + Math.abs(p[1] - ky)) / BUCKET | 0;
+        (buckets[d] || (buckets[d] = [])).push(p);
+      }
+      const out = [];
+      for (let i = 0; i < buckets.length && out.length < n; i++) {
+        const b = buckets[i];
+        if (!b) continue;
+        for (const p of b) { out.push(p); if (out.length >= n) break; }
+      }
+      return out;
+    };
+    const half = Math.floor(cap / 2);
+    const picked = [];
+    const seen = new Set();
+    const push = (arr) => {
+      for (const p of arr) {
+        const k = p[0] * 4096 + p[1];
+        if (seen.has(k)) continue;
+        seen.add(k);
+        picked.push(p);
+      }
+    };
+    if (myKing0) push(takeNear(mine, myKing0[0], myKing0[1], half));
+    if (nearestKp) push(takeNear(mine, nearestKp[0], nearestKp[1], cap - picked.length));
+    if (picked.length < cap) push(mine.slice(0, cap - picked.length));
+    mine = picked;
+  }
+  const handKinds = Object.keys(army.hand).length;
+  // 自陣に入ってきた敵玉を迎え撃つ手を先に探す。
+  let snipe = null, dropSpots = null;
+  if (handKinds) {
+    const targets = aiIntruders(W, army, piecesByOwner, 5).filter((tg) => tg.king);
+    if (targets.length) snipe = aiInterceptSpots(W.cells, army.zone.set, army.hand, army.facing, targets, 48);
+    const extra = [];
+    if (snipe) for (const e of snipe.values()) extra.push([e.x, e.y]);
+    dropSpots = aiDropSpots(W.cells, army.zone.set, myKing0, nearestKp, extra);
+  }
+  const acts = allActions(W.cells, army.id, army.facing, army.hand, army.zone.set, mine, dropSpots);
+  if (!acts.length) return null;
+  const threat = buildThreat(W, army, piecesByOwner);
+  const myKing = kings.get(army.id);
+  const inCheck = myKing ? threat.has(K(myKing[0], myKing[1])) : false;
+  const guardWant = Math.min(90, 12 + Math.floor((army.kills || 0) * 0.8));
+  let guardCount = 0;
+  if (myKing) {
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const p = W.cells.get(K(myKing[0] + dx, myKing[1] + dy));
+      if (p && p.owner === army.id) guardCount++;
+    }
+  }
+  const skill = army.skill == null ? 0.6 : army.skill;
+  const noise = (1 - skill) * 120;
+  // 候補手が触れる範囲と重なる他軍の可動域だけを先に絞っておく。
+  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+  for (const a of acts) {
+    if (a.tx < bx0) bx0 = a.tx;
+    if (a.tx > bx1) bx1 = a.tx;
+    if (a.ty < by0) by0 = a.ty;
+    if (a.ty > by1) by1 = a.ty;
+    if (a.kind === "move") {
+      if (a.fx < bx0) bx0 = a.fx;
+      if (a.fx > bx1) bx1 = a.fx;
+      if (a.fy < by0) by0 = a.fy;
+      if (a.fy > by1) by1 = a.fy;
+    }
+  }
+  const nearZones = W.armies.filter((o) => o.alive && o.id !== army.id && o.zone && o.zone.set.x1 >= bx0 && o.zone.set.x0 <= bx1 && o.zone.set.y1 >= by0 && o.zone.set.y0 <= by1);
+  let best = null, bestScore = -Infinity;
+  for (const a of acts) {
+    let s = Math.random() * (0.3 + noise);
+    if (a.kind === "move") {
+      const destK = K(a.tx, a.ty);
+      const victim = W.cells.get(destK);
+      const mover = W.cells.get(K(a.fx, a.fy));
+      const canPr = promoCheck(mover, victim, a.fx, a.fy, a.tx, a.ty, army.id, nearZones);
+      if (victim && victim.t === "K") return { ...a, promote: canPr };
+      if (victim) s += (VAL[victim.t] || 1) * 10 + (victim.promoted ? 20 : 0);
+      if (victim && myKing) {
+        const dk = Math.max(Math.abs(a.tx - myKing[0]), Math.abs(a.ty - myKing[1]));
+        if (dk <= 4) s += (inCheck ? 400 : 80) * (1 - dk / 5);
+      }
+      if (canPr) s += mover.t === "CP" ? 30 : 4;
+      if (nearestKp) {
+        const d0 = Math.abs(a.fx - nearestKp[0]) + Math.abs(a.fy - nearestKp[1]);
+        const d1 = Math.abs(a.tx - nearestKp[0]) + Math.abs(a.ty - nearestKp[1]);
+        s += (d0 - d1) * (mover.t === "K" ? -0.8 : 1.2);
+      }
+      if (mover.t === "K") {
+        if (threat.has(destK)) s -= 800;
+        else if (inCheck) s += 40;
+      } else if (threat.has(destK)) {
+        s -= (VAL[mover.t] || 1) * (victim ? 3 : 2);
+      }
+      a.promote = canPr;
+    } else {
+      const destK = K(a.tx, a.ty);
+      if (nearestKp) {
+        const d = Math.abs(a.tx - nearestKp[0]) + Math.abs(a.ty - nearestKp[1]);
+        s += Math.max(0, 6 - d) * 1.2 - (VAL[a.type] || 1) * 0.3;
+      } else s -= 5;
+      let dk = 99;
+      if (myKing) {
+        dk = Math.max(Math.abs(a.tx - myKing[0]), Math.abs(a.ty - myKing[1]));
+        if (dk <= 3 && guardCount < guardWant) {
+          s += (inCheck ? 120 : 30) * (1 - dk / 4) * (1 + (guardWant - guardCount) / guardWant);
+        }
+      }
+      if (boardDeficit > 0) s += boardDeficit * (50 + (dk <= 3 ? 30 * (1 - dk / 4) : 0));
+      if (myKing && nearestKp && dk <= 5) {
+        const dSpot = Math.abs(a.tx - nearestKp[0]) + Math.abs(a.ty - nearestKp[1]);
+        const dKing = Math.abs(myKing[0] - nearestKp[0]) + Math.abs(myKing[1] - nearestKp[1]);
+        if (dSpot < dKing) s += 6;
+      }
+      if (snipe) {
+        const e = snipe.get(destK);
+        if (e) {
+          const v = e.types.get(a.type);
+          if (v) s += v;
+        }
+      }
+      if (threat.has(destK)) s -= (VAL[a.type] || 1) * 1.5;
+      s += Math.min(4, (army.hand[a.type] || 1) - 1) * 1.5;
+    }
+    if (s > bestScore) {
+      bestScore = s;
+      best = a;
+    }
+  }
+  return best;
+}
+function applyAction(W, army, a) {
+  if (a.kind === "drop") {
+    army.hand[a.type]--;
+    if (army.hand[a.type] <= 0) delete army.hand[a.type];
+    W.cells.set(K(a.tx, a.ty), { t: a.type, promoted: false, owner: army.id });
+    return null;
+  }
+  const mover = W.cells.get(K(a.fx, a.fy));
+  if (!mover || mover.owner !== army.id) return null;
+  const victim = W.cells.get(K(a.tx, a.ty));
+  W.cells.delete(K(a.fx, a.fy));
+  if (victim && victim.t !== "K") {
+    const ht = handTypeOf(victim);
+    army.hand[ht] = (army.hand[ht] || 0) + 1;
+  }
+  if (a.promote) {
+    if (mover.t === "CP") { mover.t = "Q"; mover.fromPawn = true; }
+    else mover.promoted = true;
+  }
+  W.cells.set(K(a.tx, a.ty), mover);
+  if (mover.t === "K") army.kingKey = K(a.tx, a.ty);
+  return victim;
+}
+const LOOT_KINDS_SHOGI = ["P", "P", "P", "P", "L", "N", "S", "G", "B", "R"];
+const LOOT_KINDS_CHESS = ["CP", "CP", "CP", "CP", "CN", "CN", "B", "B", "R", "Q"];
+function scatterLoot(cells, armies, neutralId, count) {
+  const kinds = isChess() ? LOOT_KINDS_CHESS : isMixed() ? LOOT_KINDS_SHOGI.concat(LOOT_KINDS_CHESS) : LOOT_KINDS_SHOGI;
+  let placed = 0;
+  for (let attempt = 0; attempt < count * 14 && placed < count; attempt++) {
+    const x = 2 + Math.floor(Math.random() * (MAP_W - 4));
+    const y = 2 + Math.floor(Math.random() * (MAP_H - 4));
+    const k = K(x, y);
+    if (cells.has(k)) continue;
+    let tooClose = false;
+    for (const a of armies) {
+      if (!a.alive) continue;
+      if (Math.abs(x - a.center[0]) <= 10 && Math.abs(y - a.center[1]) <= 10) { tooClose = true; break; }
+    }
+    if (tooClose) continue;
+    cells.set(k, { t: kinds[Math.floor(Math.random() * kinds.length)], promoted: false, owner: neutralId });
+    placed++;
+  }
+  return placed;
+}
+const INIT_TIERS = [
+  [30, 1, 8],
+  [24, 9, 22],
+  [5, 23, 38],
+  [1, 39, 60]
+];
+function seedInitialProgress(W, skipId) {
+  const TYPES_C = ["CP", "CP", "CP", "CN", "B", "R", "Q"], TYPES_S = ["P", "P", "P", "L", "N", "S", "G", "B", "R"];
+  const pool = W.armies.filter((a) => a.alive && a.id !== skipId);
+  const taken = [];
+  const assign = [];
+  for (let t = INIT_TIERS.length - 1; t >= 0; t--) {
+    const [count, lo, hi] = INIT_TIERS[t];
+    for (let n = 0; n < count; n++) {
+      const kills = lo + Math.floor(Math.random() * (hi - lo + 1));
+      const r = Math.min(4 + kills, ZONE_R_MAX);
+      let best = null, bestScore = -1;
+      for (const a of pool) {
+        if (a.__seeded) continue;
+        const cx = a.center[0], cy = a.center[1];
+        if (cx - r < 0 || cy - r < 0 || cx + r > MAP_W - 1 || cy + r > MAP_H - 1) continue;
+        let near = Infinity;
+        for (const o of taken) {
+          const d = Math.abs(cx - o.center[0]) + Math.abs(cy - o.center[1]);
+          if (d < near) near = d;
+        }
+        const score = taken.length ? near : Math.random();
+        if (score > bestScore) { bestScore = score; best = a; }
+      }
+      if (!best) break;
+      best.__seeded = true;
+      taken.push(best);
+      assign.push([best, kills]);
+    }
+  }
+  const canPromoteRandomly = (t, a) => a.kind !== "chess" && !!PROMOTABLE[t] && Math.random() < 0.3;
+  for (const [a, kills] of assign) {
+    const TYPES = a.kind === "chess" ? TYPES_C : TYPES_S;
+    delete a.__seeded;
+    a.kills = kills;
+    if (kills > 0) a.skill = Math.max(a.skill || 0, Math.min(0.98, 0.5 + kills * 0.012));
+    refreshZone(a);
+    const zs = a.zone.set;
+    const r = a.zone.r;
+    const cx = a.center[0], cy = a.center[1];
+    const extra = Math.round(kills * 30);
+    const guardN = Math.round(extra * 0.25);
+    let placed = 0;
+    for (let d = 1; d <= r && placed < guardN; d++) {
+      for (let dx = -d; dx <= d && placed < guardN; dx++) {
+        for (let dy = -d; dy <= d && placed < guardN; dy++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+          const x = cx + dx, y = cy + dy;
+          if (x < zs.x0 || y < zs.y0 || x > zs.x1 || y > zs.y1) continue;
+          const k = K(x, y);
+          if (W.cells.has(k)) continue;
+          const t = TYPES[Math.floor(Math.random() * TYPES.length)];
+          W.cells.set(k, { t, promoted: canPromoteRandomly(t, a), owner: a.id });
+          placed++;
+        }
+      }
+    }
+    const zw = zs.x1 - zs.x0 + 1, zh = zs.y1 - zs.y0 + 1;
+    for (let n = 0; n < extra * 30 && placed < extra; n++) {
+      const x = zs.x0 + Math.floor(Math.random() * zw);
+      const y = zs.y0 + Math.floor(Math.random() * zh);
+      if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) continue;
+      const k = K(x, y);
+      if (W.cells.has(k)) continue;
+      const t = TYPES[Math.floor(Math.random() * TYPES.length)];
+      W.cells.set(k, { t, promoted: canPromoteRandomly(t, a), owner: a.id });
+      placed++;
+    }
+    const handTotal = Math.round(kills * 6);
+    for (let n = 0; n < handTotal; n++) {
+      const t = TYPES[Math.floor(Math.random() * TYPES.length)];
+      a.hand[t] = (a.hand[t] || 0) + 1;
+    }
+  }
+}
+function newWorld(mode, playerName, netOpts, variant, playerKind) {
+  // ワールドの種類はここで決まり、このワールドが続く間は変わらない。
+  // "shogi" と "chess" はそれぞれの軍だけ、"mixed" は将棋軍とチェス軍が同じ世界で戦う。
+  owsVariant = variant === "chess" ? "chess" : variant === "mixed" ? "mixed" : "shogi";
+  const total = CAP;
+  const cells = new CellMap();
+  const names = generateNames(total);
+  const cols = Math.ceil(Math.sqrt(total));
+  const cell = Math.floor(Math.min(MAP_W, MAP_H) / cols);
+  const jitterMax = Math.max(0, Math.floor(cell / 2) - 11);
+  const slots = [];
+  for (let r = 0; r < cols; r++) for (let c = 0; c < cols; c++) slots.push([c, r]);
+  for (let i = slots.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [slots[i], slots[j]] = [slots[j], slots[i]];
+  }
+  const armies = [];
+  for (let id = 0; id < total; id++) {
+    const [c, r] = slots[id];
+    const jx = Math.floor((Math.random() * 2 - 1) * jitterMax);
+    const jy = Math.floor((Math.random() * 2 - 1) * jitterMax);
+    const center = [
+      Math.max(10, Math.min(MAP_W - 11, Math.floor((c + 0.5) * cell) + jx)),
+      Math.max(10, Math.min(MAP_H - 11, Math.floor((r + 0.5) * cell) + jy))
+    ];
+    const facing = Math.floor(Math.random() * 4);
+    const isPlayerSlot = id === 0 && mode === "play";
+    const kind = isPlayerSlot && owsVariant === "mixed" && playerKind ? playerKind : pickArmyKind();
+    placeArmyCentered(cells, id, center, facing, kind);
+    armies.push({
+      id,
+      kind,
+      ...pickSides(kind),
+      facing,
+      zf: facing,
+      alive: true,
+      hand: {},
+      target: null,
+      marchRel: null,
+      lastMove: 0,
+      lastAction: 0,
+      center,
+      zone: null,
+      kills: 0,
+      skill: makeSkill(),
+      name: isPlayerSlot ? playerName ? playerName + tr("(あなた)", " (You)") : names[0] + tr("(あなた)", " (You)") : names[id],
+      color: isPlayerSlot ? PLAYER_COLOR : makeColor(id),
+      flankBias: (Math.random() < 0.5 ? -1 : 1) * (3 + Math.floor(Math.random() * 5)),
+      kingKey: K(center[0], center[1])
+    });
+  }
+  owsWorldRef = { armies, cells };
+  for (const a of armies) refreshZone(a);
+  let neutralId = null;
+  let lootTarget = 0;
+  if (mode !== "openworld") {
+    seedInitialProgress({ cells, armies }, mode === "play" ? 0 : -1);
+    neutralId = armies.length;
+    armies.push({
+      id: neutralId,
+      facing: 0,
+      alive: false,
+      neutral: true,
+      kind: "shogi",
+      hand: {},
+      target: null,
+      marchRel: null,
+      lastMove: 0,
+      lastAction: 0,
+      center: [Math.floor(MAP_W / 2), Math.floor(MAP_H / 2)],
+      zone: null,
+      kills: 0,
+      name: "残骸",
+      color: { fill: "#9A9384", edge: "#2b2721", text: "#1d1a15", prom: "#C08A3E", zone: "rgba(0,0,0,0)", zoneEdge: "rgba(0,0,0,0)", chip: "#9A9384" },
+      flankBias: 0
+    });
+    lootTarget = Math.floor(MAP_W * MAP_H * 0.017);
+    scatterLoot(cells, armies, neutralId, lootTarget);
+    if (mode === "play") {
+      // プレイヤーの軍は、途中参加と同じ基準(他軍の可動域から離れた場所)へ移し直す。
+      const W0 = { cells, armies };
+      const pf = armies[0].facing;
+      const spot = findSpawnSpot(W0, pf, armies[0].kind);
+      if (spot) relocateArmy(W0, armies[0], spot, pf);
+    }
+  }
+  return owsWorldRef = {
+    mode,
+    variant: owsVariant,
+    playerId: mode === "play" ? 0 : null,
+    cells,
+    armies,
+    neutralId,
+    lootTarget,
+    lastLootSpawn: 0,
+    focusId: 0,
+    banner: null,
+    msg: mode === "play" ? "十字キーで進軍、駒タップで個別移動" : "観戦モード: タップで軍にフォーカス",
+    sel: null,
+    handSel: null,
+    dropSpots: null,
+    promo: null,
+    over: false,
+    myDefeated: false,
+    winner: null,
+    winnerName: "",
+    reason: "",
+    lastSpawnCheck: 0,
+    marchAnchor: 0,
+    lastMarchTick: 0,
+    speckles: Array.from({ length: 1400 }, () => [Math.random() * MAP_W, Math.random() * MAP_H, Math.random() * 1.2 + 0.3])
+  };
+}
+const SERIF = '"Shippori Mincho B1","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif';
+const ENFONT = '"Playfair Display","Georgia",serif';
+const KOMAFONT = '"Yuji Syuku","Shippori Mincho B1","Hiragino Mincho ProN",serif';
+const CHESSFONT = '"Apple Symbols","Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif';
+// 画像が届くまでの間も木目とほぼ同じ濃い茶色に見えるよう、最後の url に下地色を添える。
+const WOOD_BASE = "#1a0906";
+const WOOD_GRAIN = `linear-gradient(rgba(20,10,4,0.12), rgba(20,10,4,0.12)), url('/wood-grain.jpeg') ${WOOD_BASE}`;
+const C = {
+  field: "#10140F",
+  panel: WOOD_GRAIN,
+  panelEdge: "#B08C4F",
+  text: "#EAE4D0",
+  sub: "#C9B896",
+  gold: "#E3C27E",
+  danger: "#E8604C",
+  move: "rgba(159,208,138,0.85)",
+  cap: "rgba(232,96,76,0.9)",
+  selGlow: "#FFD866",
+  board: "#EAD9A8",
+  boardEdge: "#8B6F3E",
+  // チェス盤(写真のような明るい木色と濃い木色の市松模様)
+  chessLight: "#DCDCD9",
+  chessDark: "#A3A3A0",
+  chessMid: "#BFBFBC",
+  chessEdge: "#3f3f3d",
+  // 将棋×チェスの盤(榧の明るい色と少し濃い色の市松)
+  mixLight: "#EBD7A6",
+  mixDark: "#CFAF74",
+  mixMid: "#DDC38D"
+};
+// チェスの駒(スタントン型)を100×100の座標で描いた形。base=台座、body=本体、line=飾り線
+const CHESS_SHAPES = {
+  CP: {
+    body: "M50 16 C58 16 63 22 63 29 C63 34 60 38 56 40 L61 43 L57 46 C58 56 63 63 69 70 L71 76 L29 76 L31 70 C37 63 42 56 43 46 L39 43 L44 40 C40 38 37 34 37 29 C37 22 42 16 50 16 Z",
+    line: "M41 43 L59 43"
+  },
+  R: {
+    body: "M29 22 L38 22 L38 29 L45 29 L45 22 L55 22 L55 29 L62 29 L62 22 L71 22 L71 40 L65 45 L67 70 L70 76 L30 76 L33 70 L35 45 L29 40 Z",
+    line: "M29 40 L71 40 M35 45 L65 45 M33 70 L67 70"
+  },
+  CN: {
+    body: "M33 76 C33 66 37 59 45 53 C47 51 48 49 47 47 C43 49 39 50 35 53 C31 56 26 56 23 52 C20 48 22 43 27 39 C32 35 36 31 38 26 L37 17 L44 22 L48 14 L52 21 C65 24 74 36 73 52 C72 62 70 69 70 76 Z",
+    line: "M52 21 C62 27 68 38 68 52 M27 47 L29 46",
+    eye: [41, 31, 2.6]
+  },
+  B: {
+    body: "M50 18 C60 26 66 35 63 46 C62 50 58 53 56 54 L62 56 L59 61 L57 61 C57 67 63 71 68 76 L32 76 C37 71 43 67 43 61 L41 61 L38 56 L44 54 C42 53 38 50 37 46 C34 35 40 26 50 18 Z",
+    line: "M54 30 L47 42 M38 56 L62 56",
+    ball: [50, 14, 5]
+  },
+  Q: {
+    body: "M31 76 C33 67 35 60 34 54 L25 32 L37 45 L38 26 L46 43 L50 22 L54 43 L62 26 L63 45 L75 32 L66 54 C65 60 67 67 69 76 Z",
+    line: "M34 54 C44 51 56 51 66 54 M33 63 C44 60 56 60 67 63",
+    balls: [[25, 29, 4], [38, 23, 4], [50, 18, 4.5], [62, 23, 4], [75, 29, 4]]
+  },
+  K: {
+    body: "M50 30 C57 30 60 35 57 41 C66 35 77 38 76 48 C75 56 68 60 67 64 L69 76 L31 76 L33 64 C32 60 25 56 24 48 C23 38 34 35 43 41 C40 35 43 30 50 30 Z",
+    line: "M33 64 C44 61 56 61 67 64",
+    cross: "M47 9 L53 9 L53 15 L59 15 L59 21 L53 21 L53 28 L47 28 L47 21 L41 21 L41 15 L47 15 Z"
+  }
+};
+const CHESS_BASE = "M22 77 L78 77 Q81 77 81 80 L81 87 Q81 90 78 90 L22 90 Q19 90 19 87 L19 80 Q19 77 22 77 Z";
+let chessPathCache = null;
+function chessPaths() {
+  if (chessPathCache) return chessPathCache;
+  const out = {};
+  for (const k in CHESS_SHAPES) {
+    const s = CHESS_SHAPES[k];
+    const body = new Path2D(s.body);
+    if (s.cross) body.addPath(new Path2D(s.cross));
+    const circ = (c) => { const p = new Path2D(); p.arc(c[0], c[1], c[2], 0, Math.PI * 2); return p; };
+    if (s.ball) body.addPath(circ(s.ball));
+    if (s.balls) for (const b of s.balls) body.addPath(circ(b));
+    out[k] = { body, line: s.line ? new Path2D(s.line) : null, eye: s.eye ? circ(s.eye) : null };
+  }
+  out.base = new Path2D(CHESS_BASE);
+  chessPathCache = out;
+  return out;
+}
+// 駒1枚を描く。ctx はマスの中心に移動済み・回転済みで、1単位=1マス/100。
+// light=白駒(自軍)、それ以外は黒駒。accent は台座の帯の色(どの軍か見分ける印)。
+function drawChessPiece(ctx, t, light, accent, grads, detail) {
+  const P = chessPaths();
+  const sh = P[t];
+  if (!sh) return;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  // 台座
+  ctx.fillStyle = light ? grads.lightFill : grads.darkFill;
+  ctx.fill(P.base);
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = light ? "#1b1b1b" : "#050505";
+  ctx.stroke(P.base);
+  ctx.fillStyle = accent;
+  ctx.fillRect(23, 81.5, 54, 4);
+  // 本体
+  ctx.fillStyle = light ? grads.lightFill : grads.darkFill;
+  ctx.fill(sh.body);
+  ctx.stroke(sh.body);
+  if (detail && sh.line) {
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = light ? "#2a2a2a" : "rgba(235,235,235,0.75)";
+    ctx.stroke(sh.line);
+  }
+  if (detail && sh.eye) {
+    ctx.fillStyle = light ? "#1b1b1b" : "#e8e8e8";
+    ctx.fill(sh.eye);
+  }
+}
+function makeChessGrads(ctx) {
+  const lg = ctx.createLinearGradient(25, 0, 75, 0);
+  lg.addColorStop(0, "#ffffff");
+  lg.addColorStop(0.55, "#f1f1ee");
+  lg.addColorStop(1, "#c9c9c4");
+  const dg = ctx.createLinearGradient(25, 0, 75, 0);
+  dg.addColorStop(0, "#4a4a4a");
+  dg.addColorStop(0.45, "#1d1d1d");
+  dg.addColorStop(1, "#0b0b0b");
+  return { lightFill: lg, darkFill: dg };
+}
+
+// 盤の金属っぽいヘアライン(縦の細い筋)。1回だけ作り、盤全体に薄く重ねる。
+let brushTileSrc = null;
+function brushPattern(ctx) {
+  if (!brushTileSrc) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const x = c.getContext("2d");
+    for (let i = 0; i < 1400; i++) {
+      const px = Math.random() * 256, py = Math.random() * 256, len = 20 + Math.random() * 120;
+      x.strokeStyle = Math.random() < 0.5 ? `rgba(255,255,255,${0.03 + Math.random() * 0.07})` : `rgba(0,0,0,${0.02 + Math.random() * 0.04})`;
+      x.lineWidth = 0.6 + Math.random() * 0.9;
+      x.beginPath();
+      x.moveTo(px, py);
+      x.lineTo(px + (Math.random() - 0.5) * 2, py + len);
+      x.stroke();
+      if (py + len > 256) { x.beginPath(); x.moveTo(px, py - 256); x.lineTo(px, py + len - 256); x.stroke(); }
+    }
+    brushTileSrc = c;
+  }
+  if (!ctx.__owsBrushPat) ctx.__owsBrushPat = ctx.createPattern(brushTileSrc, "repeat");
+  return ctx.__owsBrushPat;
+}
+const OWS_SERVER_URL = "wss://ows-server-zibw.onrender.com";
+function applyOpenWorldState(W, s, myArmyId) {
+  const t = now();
+  const prevMine = myArmyId != null ? (W.armies || []).find((a) => a.id === myArmyId) : null;
+  const prevCenter = prevMine ? prevMine.center : null;
+  W.cells = new CellMap((s.cells || []).map(([k, ty, pr, o]) => [k, { t: ty, promoted: !!pr, owner: o }]));
+  W.armies = (s.armies || []).map((sa) => ({
+    id: sa.id, facing: sa.facing, alive: sa.alive, hand: sa.hand || {}, target: sa.target || null, marchRel: sa.marchRel || null,
+    kind: "shogi", center: sa.center, kills: sa.kills || 0, flankBias: sa.flankBias || 0, human: true, name: sa.name, speedMult: sa.speedMult || 1,
+    lastMove: t - (MOVE_COOLDOWN - (sa.cd || 0)), lastAction: t - (MOVE_COOLDOWN - (sa.cd || 0)),
+    zone: null, color: sa.id === myArmyId ? PLAYER_COLOR : makeColor(sa.id),
+  }));
+  for (const a of W.armies) refreshZone(a);
+  const newMine = myArmyId != null ? W.armies.find((a) => a.id === myArmyId) : null;
+  const newCenter = newMine ? newMine.center : null;
+  if (prevCenter && newCenter) {
+    const dx = newCenter[0] - prevCenter[0], dy = newCenter[1] - prevCenter[1];
+    if (dx || dy) {
+      const zoneSet = newMine.zone ? newMine.zone.set : new Set();
+      if (W.sel) {
+        const nx = W.sel.x + dx, ny = W.sel.y + dy;
+        const p = W.cells.get(K(nx, ny));
+        if (p && p.owner === myArmyId) {
+          W.sel = { x: nx, y: ny, moves: legalMovesFrom(W.cells, nx, ny, newMine.facing, zoneSet) };
+        } else {
+          W.sel = null;
+        }
+      }
+      if (W.dropSpots && W.handSel) {
+        W.dropSpots = dropTargets(W.cells, zoneSet);
+      }
+    }
+  }
+  W.marchAnchor = s.marchAnchor || t;
+  W.lastMarchTick = s.lastMarchTick || 0;
+  W.cap = s.cap || CAP;
+  W.playerId = myArmyId;
+}
+function newOpenWorld(myArmyId) {
+  owsVariant = "shogi"; // ネット対戦は将棋ワールドのみ
+  return owsWorldRef = {
+    mode: "openworld", variant: "shogi", playerId: myArmyId, cells: new CellMap(), armies: [],
+    focusId: myArmyId, banner: null, msg: "オープンワールド: 王を守れ",
+    sel: null, handSel: null, dropSpots: null, promo: null,
+    over: false, myDefeated: false, winner: null, winnerName: "", reason: "",
+    lastSpawnCheck: now(), marchAnchor: now(), lastMarchTick: 0, cap: CAP,
+    speckles: Array.from({ length: 1400 }, () => [Math.random() * MAP_W, Math.random() * MAP_H, Math.random() * 1.2 + 0.3]),
+  };
+}
+function OpenWorldShogi() {
+
+  const canvasRef = useRef(null);
+  const wrapRef = useRef(null);
+  const g = useRef(null);
+  if (!g.current) g.current = newWorld("play");
+  const camRef = useRef({ x: MAP_W / 2, y: MAP_H / 2, s: 10, zoom: 1, rot: 0, manualMode: false });
+  if (typeof window !== "undefined") window.__owsCam = camRef; // 動作確認用
+  const [, force] = useState(0);
+  const bump = useCallback(() => force((n) => n + 1), []);
+  const [started, setStarted] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const [defeatAck, setDefeatAck] = useState(false);
+  const [showNamePrompt, setShowNamePrompt] = useState(false);
+  const [nameInput, setNameInput] = useState("");
+  const [dpadLeft, setDpadLeft] = useState(false);
+  const [showArmyList, setShowArmyList] = useState(false);
+  // タイトル画面で選ぶワールドの種類("shogi" / "chess")
+  const [variant, setVariant] = useState("shogi");
+  // 将棋×チェスで参戦するときの自軍の種類
+  const [myKind, setMyKind] = useState("shogi");
+  const [lang, setLangState] = useState(owsLang);
+  owsLang = lang;
+  function setLang(l) {
+    owsLang = l;
+    try { localStorage.setItem("owsLang", l); } catch (e) {}
+    try { document.documentElement.lang = l; } catch (e) {}
+    setLangState(l);
+  }
+  useEffect(() => { try { document.documentElement.lang = lang; document.title = lang === "en" ? "Open World Chess" : "オープンワールド将棋"; } catch (e) {} }, [lang]);
+  // 一時停止中かどうか。止めている間は仮想時計(now)の進みを0にし、世界の更新も止める。
+  const pausedRef = useRef(false);
+  function setPaused(p) {
+    if (pausedRef.current === p) return;
+    pausedRef.current = p;
+    owsSetTimeScale(p ? 0 : 1);
+  }
+  function openMenu() {
+    // ネット対戦はサーバー側で進むので止められない。AI対戦・観戦だけ一時停止する。
+    if (g.current.mode !== "openworld") setPaused(true);
+    setConfirmExit(true);
+  }
+  function closeMenu() {
+    setPaused(false);
+    setConfirmExit(false);
+  }
+  const cdRef = useRef(null);
+  const marchRef = useRef(null);
+  const wakeRef = useRef(null);
+  useEffect(() => {
+    let cancelled = false;
+    async function acquire() {
+      try {
+        if (!("wakeLock" in navigator)) return;
+        if (wakeRef.current) return;
+        const wl = await navigator.wakeLock.request("screen");
+        if (cancelled) { try { wl.release(); } catch {} return; }
+        wakeRef.current = wl;
+        wl.addEventListener("release", () => { wakeRef.current = null; });
+      } catch {}
+    }
+    function onVis() { if (document.visibilityState === "visible" && started) acquire(); }
+    if (started) acquire();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVis);
+      if (!started && wakeRef.current) { try { wakeRef.current.release(); } catch {} wakeRef.current = null; }
+    };
+  }, [started]);
+  const [netPhase, setNetPhase] = useState(null);
+  const [netName, setNetName] = useState("");
+  const [netMsg, setNetMsg] = useState("");
+  const [codeInput, setCodeInput] = useState("");
+  const [newRoomCode, setNewRoomCode] = useState("");
+  const [roomList, setRoomList] = useState([]);
+  const [roomListMsg, setRoomListMsg] = useState("");
+  const [roomListLoading, setRoomListLoading] = useState(false);
+  const wsRef = useRef(null);
+  const lastRelRef = useRef(null);
+  const netRef = useRef({ armyId: null, name: "" });
+  const hasNet = () => OWS_SERVER_URL && !OWS_SERVER_URL.includes("YOUR-SERVER-URL");
+  const isNetGuest = () => g.current.mode === "openworld";
+  function httpServerUrl() {
+    return OWS_SERVER_URL.replace(/^wss:\/\//, "https://").replace(/^ws:\/\//, "http://");
+  }
+  async function fetchRoomList() {
+    if (!hasNet()) return;
+    setRoomListLoading(true);
+    setRoomListMsg(tr("取得中…", "Loading…"));
+    try {
+      const r = await fetch(httpServerUrl() + "/api/rooms");
+      const data = await r.json();
+      setRoomList(data.rooms || []);
+      setRoomListMsg((data.rooms || []).length ? "" : tr("現在開いている部屋はありません。「参加する」で新しい部屋が作られます。", "No rooms are open right now. Quick match will create a new one."));
+    } catch (e) {
+      setRoomListMsg(tr("部屋一覧の取得に失敗しました。", "Couldn't load the room list."));
+    } finally {
+      setRoomListLoading(false);
+    }
+  }
+  function netSend(item) {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(item));
+  }
+  function joinOpenWorld(code, forceCreate) {
+    if (!hasNet()) { setNetMsg(tr("サーバーが未設定です。", "No server is configured.")); return; }
+    const nm = filterProfanity(netName.trim()).slice(0, NAME_MAX_LEN) || "名無し";
+    netRef.current.name = nm;
+    setNetMsg(forceCreate ? tr("新しい部屋を作っています…", "Creating a new room…") : code ? tr(`部屋 ${code} に接続しています…`, `Connecting to room ${code}…`) : tr("接続しています…", "Connecting…"));
+    setNetPhase("connecting");
+    setPaused(false);
+    g.current = newOpenWorld(null);
+    camRef.current = { x: MAP_W / 2, y: MAP_H / 2, s: 8, zoom: 1, manualMode: false };
+    const ws = new WebSocket(OWS_SERVER_URL);
+    wsRef.current = ws;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: forceCreate ? "create" : "join", name: nm, code: code || "" }));
+      const pingIv = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: "ping" })); else clearInterval(pingIv); }, 5000);
+      ws._pingIv = pingIv;
+    };
+    ws.onclose = () => { if (netPhase !== null) { setNetMsg(tr("サーバーとの接続が切れました。", "Lost connection to the server.")); setNetPhase(null); setStarted(false); } };
+    ws.onerror = () => { setNetMsg(tr("接続に失敗しました。", "Couldn't connect.")); };
+    ws.onmessage = (ev) => {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === "joined") {
+        netRef.current.armyId = msg.armyId;
+        netRef.current.roomCode = msg.code || null;
+        g.current.playerId = msg.armyId;
+        g.current.myDefeated = false;
+        setNetPhase("playing");
+        setStarted(true);
+      } else if (msg.type === "full") {
+        setNetMsg(tr("この部屋は満員です。別の部屋を選ぶか、しばらくしてから再度お試しください。", "This room is full. Pick another room or try again later."));
+        setNetPhase("nameEntry");
+      } else if (msg.type === "error") {
+        const reasonMsg = msg.reason === "not_found" ? tr("その合言葉の部屋は見つかりませんでした。", "No room has that code.")
+          : msg.reason === "server_full" ? tr("サーバー全体が満員です。しばらくしてから再度お試しください。", "The server is full. Try again later.")
+          : msg.reason === "code_taken" ? tr("その合言葉はすでに使われています。別のものを選んでください。", "That code is already taken. Choose another.")
+          : msg.reason === "code_required" ? tr("部屋を作るには合言葉の入力が必要です。", "Enter a code to create a room.")
+          : msg.reason === "invalid_code" ? tr("合言葉は英数字3〜5文字で入力してください。", "Codes are 3–5 letters or digits.")
+          : tr("接続できませんでした。", "Couldn't connect.");
+        setNetMsg(reasonMsg);
+        setNetPhase("nameEntry");
+      } else if (msg.type === "state") {
+        applyOpenWorldState(g.current, msg, netRef.current.armyId);
+        if (netRef.current.armyId != null) {
+          const mine = g.current.armies.find((a) => a.id === netRef.current.armyId);
+          if (!mine || !mine.alive) g.current.myDefeated = true;
+          // 参戦直後に1回だけ、自軍の正面が上に来るよう視点を合わせる
+          if (mine && mine.alive && !netRef.current.oriented) {
+            netRef.current.oriented = true;
+            camRef.current.rot = -mine.facing * (Math.PI / 2);
+            camRef.current.manualMode = false;
+          }
+        }
+        bump();
+      }
+    };
+  }
+  function respawnMine() {
+    netRef.current.armyId = null;
+    netRef.current.oriented = false;
+    g.current.myDefeated = false;
+    netSend({ type: "respawn" });
+  }
+  function leaveOpenWorld() {
+    if (wsRef.current) {
+      try {
+        wsRef.current.onmessage = null;
+        wsRef.current.onclose = null;
+        wsRef.current.onerror = null;
+        if (wsRef.current._pingIv) clearInterval(wsRef.current._pingIv);
+        wsRef.current.close();
+      } catch {}
+      wsRef.current = null;
+    }
+    netRef.current = { armyId: null, name: "", oriented: false };
+    setNetMsg(""); setNetPhase(null); setCodeInput(""); setNewRoomCode(""); setRoomList([]); setRoomListMsg("");
+  }
+  const [, tick] = useState(0);
+
+  function banner(text, sub, tone) {
+    g.current.banner = { text, sub, tone, until: Date.now() + 2600 };
+  }
+  function begin(mode, playerName, netOpts) {
+    setPaused(false);
+    g.current = newWorld(mode, playerName, netOpts, variant, myKind);
+    const w = g.current;
+    const t = now();
+    for (const a of w.armies) {
+      const stagger = Math.floor(Math.random() * MOVE_COOLDOWN);
+      a.lastMove = t - stagger;
+      a.lastAction = t - stagger;
+    }
+    w.lastSpawnCheck = t;
+    // 開始した最初のフレームで1回目の一斉進軍を走らせる(開始から15秒止まって見えないように)
+    w.marchAnchor = t - MARCH_INTERVAL;
+    w.lastMarchTick = 0;
+    if (mode === "watch") {
+      const watchable = w.armies.filter((a) => a.alive && !a.neutral);
+      w.focusId = watchable.length ? watchable[Math.floor(Math.random() * watchable.length)].id : 0;
+    }
+    const startFocus = mode === "watch" ? w.armies.find((a) => a.id === w.focusId) : w.armies[0];
+    const startX = startFocus ? startFocus.center[0] + 0.5 : MAP_W / 2;
+    const startY = startFocus ? startFocus.center[1] + 0.5 : MAP_H / 2;
+    const wrap0 = wrapRef.current;
+    const Wd0 = wrap0 ? wrap0.clientWidth : 800, Hd0 = wrap0 ? wrap0.clientHeight : 600;
+    const zr0 = (startFocus && startFocus.zone ? startFocus.zone.r : ZONE_R_BASE) + 3;
+    const s0 = Math.max(2, Math.min(30, Math.min(Wd0 / (zr0 * 2), Hd0 / (zr0 * 2))));
+    // 開始時は、見ている軍の正面(進軍方向)が画面の上に来るよう視点を回しておく
+    camRef.current = { x: startX, y: startY, s: s0, baseScale: s0, zoom: 1, rot: startFocus ? -startFocus.facing * (Math.PI / 2) : 0, manualMode: false };
+    setConfirmExit(false);
+    setDefeatAck(false);
+    setStarted(true);
+  }
+  function confirmJoin() {
+    const nm = filterProfanity(nameInput.trim()).slice(0, NAME_MAX_LEN);
+    setShowNamePrompt(false);
+    setNameInput("");
+    begin("play", nm || void 0);
+  }
+  function switchToWatch() {
+    const W2 = g.current;
+    if (W2.mode === "openworld" || W2.playerId === null) return;
+    W2.focusId = W2.playerId;
+    W2.playerId = null;
+    W2.mode = "watch";
+    W2.sel = null;
+    W2.handSel = null;
+    W2.dropSpots = null;
+    W2.myDefeated = false;
+    camRef.current.manualMode = false;
+    setPaused(false);
+    setConfirmExit(false);
+    setDefeatAck(false);
+    bump();
+  }
+  function switchToPlay() {
+    const W2 = g.current;
+    if (W2.mode === "openworld") return;
+    const cur = W2.playerId !== null ? W2.armies[W2.playerId] : null;
+    if (cur && cur.alive && !W2.myDefeated) return;
+    const a = spawnNewArmy(W2, null, W2.variant === "mixed" ? myKind : null);
+    if (!a) { W2.msg = "参戦できる場所がありません"; bump(); return; }
+    a.name = filterProfanity((nameInput || "").trim()).slice(0, NAME_MAX_LEN) || a.name;
+    W2.playerId = a.id;
+    W2.focusId = a.id;
+    W2.mode = "play";
+    W2.sel = null;
+    W2.handSel = null;
+    W2.dropSpots = null;
+    W2.myDefeated = false;
+    camRef.current = { x: a.center[0] + 0.5, y: a.center[1] + 0.5, s: 20, zoom: 1, rot: -a.facing * (Math.PI / 2), manualMode: false };
+    setPaused(false);
+    setConfirmExit(false);
+    setDefeatAck(false);
+    bump();
+  }
+  function backToTitle() {
+    if (wsRef.current || netRef.current.armyId != null || netPhase !== null) leaveOpenWorld();
+    setPaused(false);
+    g.current = newWorld("play");
+    camRef.current = { x: MAP_W / 2, y: MAP_H / 2, s: 10, zoom: 1, manualMode: false };
+    setConfirmExit(false);
+    setDefeatAck(false);
+    setStarted(false);
+  }
+  function aliveCount(W2) {
+    return W2.armies.filter((a) => a.alive).length;
+  }
+  function handleDefeat(W2, army, killer) {
+    if (!army || !army.alive) return;
+    army.alive = false;
+    if (W2.mode === "openworld") {
+      if (army.id === W2.playerId) {
+        W2.myDefeated = true;
+        W2.sel = null;
+        W2.handSel = null;
+        W2.dropSpots = null;
+        camRef.current.manualMode = true;
+      }
+      return;
+    }
+    if (W2.playerId !== null && army.id === W2.playerId) {
+      if (!W2.myDefeated) {
+        W2.myDefeated = true;
+        W2.sel = null;
+        W2.handSel = null;
+        W2.dropSpots = null;
+        let watch = (killer && killer.alive && killer.id !== army.id) ? killer : null;
+        if (!watch) {
+          let bd = Infinity;
+          for (const a of W2.armies) {
+            if (!a.alive || a.id === army.id) continue;
+            const d = Math.abs(a.center[0] - army.center[0]) + Math.abs(a.center[1] - army.center[1]);
+            if (d < bd) { bd = d; watch = a; }
+          }
+        }
+        // 負けた瞬間に他の軍へカメラを移したり、ズームを変えたりしない。
+        // 討たれた場所をそのまま映し続けるので、どう負けたのか・その後どう動いたのかが見られる。
+        W2.focusId = null;
+        camRef.current.manualMode = true;
+      }
+      return;
+    }
+    const left = aliveCount(W2);
+    W2.msg = `${army.name} 壊滅(残り${left}軍)`;
+    if (W2.playerId !== null && !W2.myDefeated) {
+      if (W2.armies.filter((a) => a.id !== W2.playerId && a.alive).length === 0) {
+        W2.over = true;
+        W2.winner = 0;
+        W2.reason = tr("全ての敵軍を撃破した", "You defeated every enemy army");
+      }
+    } else if (W2.playerId === null && left <= 1) {
+      const last = W2.armies.find((a) => a.alive);
+      W2.over = true;
+      W2.winner = 0;
+      W2.winnerName = last ? last.name : "-";
+      W2.reason = tr(`${W2.winnerName} が天下統一`, `${W2.winnerName} rules the world`);
+    }
+  }
+  function focusNext(W2) {
+    const alive = W2.armies.filter((a) => a.alive);
+    if (!alive.length) return;
+    const idx = alive.findIndex((a) => a.id === W2.focusId);
+    W2.focusId = alive[(idx + 1) % alive.length].id;
+    camRef.current.manualMode = false;
+  }
+  useEffect(() => {
+    let raf;
+    const loop = () => {
+      const cv = canvasRef.current, wrap = wrapRef.current;
+      if (cv && wrap) {
+        const W2 = g.current;
+        try {
+          if (started && !W2.over && !isNetGuest() && !pausedRef.current) updateWorld(W2);
+        } catch (err) {
+          console.error("updateWorld error", err);
+        }
+        try {
+          // タイトル画面の裏では盤を描かない(見えないのに毎フレーム描いていた)
+          if (started) draw(cv, wrap, W2);
+        } catch (err) {
+          console.error("draw error", err);
+        }
+        try {
+          if (cdRef.current || marchRef.current) {
+            const t2 = now();
+            const pa = W2.playerId !== null ? W2.armies[W2.playerId] : null;
+            const fa = (pa && pa.alive && !W2.myDefeated) ? pa : (W2.armies[W2.focusId] || null);
+            if (cdRef.current) {
+              const cd = fa ? Math.max(0, MOVE_COOLDOWN - (t2 - fa.lastMove)) / 1e3 : 0;
+              cdRef.current.textContent = cd > 0 ? `${cd.toFixed(1)}s` : "OK";
+              cdRef.current.style.color = cd > 0 ? C.danger : "#8fce7a";
+            }
+            if (marchRef.current) {
+              const mr = marchCountdown(fa, t2, W2.marchAnchor);
+              marchRef.current.textContent = `${mr.toFixed(1)}s`;
+              marchRef.current.style.color = (fa && fa.speedMult > 1) ? "#9FD08A" : "";
+            }
+          }
+        } catch (err) {}
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [started]);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 200);
+    return () => clearInterval(id);
+  }, []);
+  function updateWorld(W2) {
+    const t = now();
+    let kings = buildKingIndex(W2.cells, W2.armies);
+    for (const a of W2.armies) {
+      if (!a.alive) continue;
+      refreshZone(a);
+      if (!kings.has(a.id)) handleDefeat(W2, a);
+    }
+    if (W2.over) return;
+    if (W2.mode !== "openworld" && W2.neutralId != null && t - W2.lastLootSpawn >= LOOT_RESPAWN_MS) {
+      W2.lastLootSpawn = t;
+      const cur = W2.cells.countOf(W2.neutralId);
+      const want = Math.min(LOOT_RESPAWN_BATCH, (W2.lootTarget || 0) - cur);
+      if (want > 0) scatterLoot(W2.cells, W2.armies, W2.neutralId, want);
+    }
+    if (W2.mode !== "openworld" && t - W2.lastSpawnCheck >= SPAWN_CHECK_INTERVAL) {
+      W2.lastSpawnCheck = t;
+      const deficit = CAP - aliveCount(W2);
+      const toSpawn = Math.min(Math.max(deficit, 0), 6);
+      let lastSpawned = null;
+      let onBoardCache = null;
+      if (toSpawn > 0) {
+        onBoardCache = new Set();
+        for (const [o, keys] of W2.cells.byOwner) if (keys.size) onBoardCache.add(o);
+      }
+      for (let i = 0; i < toSpawn; i++) {
+        const a = spawnNewArmy(W2, onBoardCache);
+        if (!a) break;
+        kings.set(a.id, a.center);
+        lastSpawned = a;
+      }
+      if (lastSpawned) {
+        W2.msg = `新手: ${lastSpawned.name} が参戦!(残存${aliveCount(W2)}/${CAP}軍)`;
+      }
+    }
+    const uTick = Math.floor((t - W2.marchAnchor) / MARCH_TICK_UNIT);
+    const prevU = W2.lastUTick || 0;
+    if (uTick > prevU) {
+      W2.lastUTick = uTick;
+      // 前回処理した時点から「区切りをまたいだか」で判定する(取りこぼさず、遅れの連続進軍もしない)
+      const crossed = (div) => Math.floor(uTick / div) > Math.floor(prevU / div);
+      const isFullTick = crossed(16);
+      // 等倍は16単位(15秒)、4倍速は4単位、16倍速は毎単位ごとに進軍。
+      const due = W2.armies.filter((a) => a.alive && crossed(16 / (a.speedMult || 1)));
+      if (due.length) {
+        // 進軍する軍の駒の位置は索引から取り出す(盤面全体は見ない)
+        const byOwner = new Map(due.map((a) => [a.id, coordsOf(W2.cells, a.id)]));
+        if (isFullTick && W2.mode !== "openworld") {
+          // AIの倍速判断(15秒ごと)
+          for (const a of W2.armies) {
+            if (!a.alive || a.neutral || a.id === W2.playerId) continue;
+            const list = byOwner.get(a.id);
+            const ownCount = list ? Math.max(0, list.length - 1) : 0; // 王の分を引く
+            let dNear = Infinity;
+            for (const [oid, okp] of kings) {
+              if (oid === a.id) continue;
+              const oa2 = W2.armies[oid];
+              if (!oa2 || !oa2.alive) continue;
+              const d = Math.max(Math.abs(okp[0] - a.center[0]), Math.abs(okp[1] - a.center[1]));
+              if (d < dNear) dNear = d;
+            }
+            const nearKing = dNear <= 100;
+            if (dNear <= 35 && ownCount >= 20 && Math.random() < 0.3) a.speedMult = 16;
+            else if (nearKing && ownCount >= 8 && Math.random() < 0.3) a.speedMult = 4;
+            else if ((a.speedMult || 1) !== 1 && (!nearKing || ownCount < 5 || Math.random() < 0.25)) a.speedMult = 1;
+          }
+        }
+        // 残骸の位置索引は、残骸を探す軍がいたときだけ作る
+        let lootGrid = null;
+        const getLootGrid = () => lootGrid || (lootGrid = buildLootGrid(W2));
+        const movers = [];
+        for (const a of due) {
+          const mine = byOwner.get(a.id) || [];
+          // 配置駒が王だけになった軍は倍速できない
+          if ((a.speedMult || 1) > 1 && mine.length <= 1) {
+            a.speedMult = 1;
+            if (!isFullTick) continue;
+          }
+          const d = marchDirFor(W2, a, kings, mine, getLootGrid);
+          if (d) movers.push({ army: a, dx: d[0], dy: d[1] });
+          else if ((a.speedMult || 1) > 1) a.speedMult = 1; // 進軍していない軍は倍速を維持しない
+        }
+        if (movers.length) {
+          const myMover = W2.playerId != null ? movers.find((m) => m.army.id === W2.playerId) : null;
+          const ev = resolveSimultaneousMarch(W2, movers, byOwner);
+          if (ev.collisions.length) {
+            const c = ev.collisions[0];
+            W2.msg = `激突! ${c.loser.name}の${pieceWord(c.piece, W2.playerId)}が踏み負けた(衝突${ev.collisions.length}件)`;
+          } else if (ev.trampledTotal) {
+            W2.msg = `進軍で${ev.trampledTotal}枚が踏み潰された`;
+          }
+          for (const kk of ev.kingsKilled) handleDefeat(W2, W2.armies.find((x) => x.id === kk.id), W2.armies[kk.by] || null);
+          if (W2.over) return;
+          kings = buildKingIndex(W2.cells, W2.armies);
+          if (myMover) {
+            const dx = myMover.dx, dy = myMover.dy;
+            const mine = W2.armies.find((a) => a.id === W2.playerId);
+            const zoneSet = mine && mine.zone ? mine.zone.set : new Set();
+            if (W2.sel) {
+              const nx = W2.sel.x + dx, ny = W2.sel.y + dy;
+              const p = W2.cells.get(K(nx, ny));
+              if (p && p.owner === W2.playerId) {
+                W2.sel = { x: nx, y: ny, moves: legalMovesFrom(W2.cells, nx, ny, mine.facing, zoneSet) };
+              } else {
+                W2.sel = null;
+              }
+            }
+            if (W2.dropSpots && W2.handSel) {
+              W2.dropSpots = dropTargets(W2.cells, zoneSet);
+            }
+          }
+        }
+      }
+    }
+    if (!W2.over && W2.mode !== "openworld") {
+      // 倍速中の軍は、配置している駒(王以外)の数を0.9倍(小数切り捨て)に減らす。
+      // 4倍速は10秒ごと、16倍速は1秒ごと。減った駒は盤から消える。
+      let dueDecay = null;
+      for (const a of W2.armies) {
+        const m = a.speedMult || 1;
+        if (!a.alive || m <= 1) continue;
+        const interval = m >= 16 ? 1000 : 10000;
+        const pending = a.decayNext || 0;
+        if (a.decayMult !== m || pending <= t - interval) {
+          const next = t + interval;
+          a.decayNext = pending > t && pending < next ? pending : next;
+          a.decayMult = m;
+          continue;
+        }
+        if (t < pending) continue;
+        a.decayNext = t + interval;
+        (dueDecay || (dueDecay = new Set())).add(a.id);
+      }
+      if (dueDecay) {
+        const keysOf = new Map();
+        for (const id of dueDecay) {
+          const list = [];
+          for (const k of W2.cells.keysOf(id)) if (W2.cells.get(k).t !== "K") list.push(k);
+          keysOf.set(id, list);
+        }
+        for (const id of dueDecay) {
+          const a = W2.armies[id];
+          const keys = keysOf.get(id) || [];
+          const n = keys.length;
+          const remove = n - Math.floor(n * 0.9);
+          for (let i = 0; i < remove; i++) {
+            const j = i + Math.floor(Math.random() * (n - i));
+            const tmp = keys[i]; keys[i] = keys[j]; keys[j] = tmp;
+            W2.cells.delete(keys[i]);
+          }
+          const left = n - remove;
+          if (left <= 0) {
+            a.speedMult = 1;
+          } else if (id !== W2.playerId) {
+            if (a.speedMult >= 16 && left < 12) a.speedMult = 4;
+            else if (a.speedMult === 4 && left < 5) a.speedMult = 1;
+          }
+          if (id === W2.playerId) {
+            W2.msg = left <= 0 ? "配置駒が尽きたので等倍に戻った" : `倍速で配置駒を${remove}枚失った(残り${left}枚)`;
+            if (W2.sel && !W2.cells.has(K(W2.sel.x, W2.sel.y))) W2.sel = null;
+          }
+        }
+      }
+    }
+    if (W2.mode === "openworld") return;
+    const aiDue = [];
+    for (const a of W2.armies) {
+      if (a.id === W2.playerId || a.human || !a.alive) continue;
+      if (t - a.lastMove >= MOVE_COOLDOWN) aiDue.push(a);
+    }
+    const aiBudget = Math.min(24, Math.round(AI_PER_FRAME * owsTimeScale));
+    if (aiDue.length > aiBudget) aiDue.sort((x, y) => x.lastMove - y.lastMove);
+    const dueThisFrame = aiDue.slice(0, aiBudget);
+    let piecesByOwner = null;
+    if (dueThisFrame.length) {
+      const need = new Set();
+      for (const a of dueThisFrame) {
+        need.add(a.id);
+        const zr = (a.zone ? a.zone.r : 0) + 2;
+        const MARGIN = 6;
+        for (const oa of W2.armies) {
+          if (oa.id === a.id || !oa.alive || !oa.zone) continue;
+          const reach = zr + oa.zone.r + MARGIN;
+          if (Math.abs(oa.center[0] - a.center[0]) > reach || Math.abs(oa.center[1] - a.center[1]) > reach) continue;
+          need.add(oa.id);
+        }
+      }
+      // AIが考えるのに要る軍の駒だけを索引から取り出す(以前は毎フレーム盤面全体を見ていた)
+      piecesByOwner = new Map();
+      for (const id of need) if (W2.cells.countOf(id)) piecesByOwner.set(id, coordsOf(W2.cells, id));
+    }
+    const frameStart = Date.now();
+    const FRAME_BUDGET_MS = 8;
+    let processed = 0;
+    for (const a of dueThisFrame) {
+      if (processed > 0 && Date.now() - frameStart > FRAME_BUDGET_MS) break;
+      processed++;
+      try {
+        a.lastMove = t;
+        const rot = aiWantRotation(W2, a, kings);
+        if (rot !== 0 && Math.random() < 0.7) {
+          a.facing = (a.facing + (rot > 0 ? 1 : 3)) % 4;
+          refreshZone(a);
+          a.lastAction = t;
+        } else {
+          const act = aiPickAction(W2, a, kings, piecesByOwner);
+          if (act) {
+            const victim = applyAction(W2, a, act);
+            a.lastAction = t;
+            if (victim && victim.t === "K") {
+              const dead = W2.armies.find((x) => x.id === victim.owner);
+              addKillGrowth(a, dead ? dead.kills || 0 : 0);
+              handleDefeat(W2, dead, a);
+            }
+          }
+        }
+      } catch (err) {
+        console.error("AI army error", a.id, err);
+      }
+      if (W2.over) return;
+    }
+  }
+  function attemptPlayerAction(fn, netPayload) {
+    const W2 = g.current;
+    if (W2.playerId === null || pausedRef.current) return;
+    const player2 = W2.armies[W2.playerId];
+    if (!player2.alive) {
+      W2.msg = `${kingWord()}が討たれている。指せない。`;
+      bump();
+      return;
+    }
+    const remain = MOVE_COOLDOWN - (now() - player2.lastMove);
+    if (remain > 0) {
+      W2.msg = `クールダウン中(あと${(remain / 1e3).toFixed(1)}s)`;
+      bump();
+      return;
+    }
+    fn();
+    player2.lastMove = now();
+    player2.lastAction = player2.lastMove;
+    if (isNetGuest() && netPayload) netSend(netPayload);
+    bump();
+  }
+  function handleTapAt(clientX, clientY) {
+    const W2 = g.current;
+    if (!started || W2.over || pausedRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const px = clientX - rect.left, py = clientY - rect.top;
+    const cam = camRef.current;
+    const rx = px - rect.width / 2, ry = py - rect.height / 2;
+    const cosR = Math.cos(-cam.rot), sinR = Math.sin(-cam.rot);
+    const ux = rx * cosR - ry * sinR, uy = rx * sinR + ry * cosR;
+    const wx = Math.floor(ux / cam.s + cam.x);
+    const wy = Math.floor(uy / cam.s + cam.y);
+    if (wx < 0 || wy < 0 || wx >= MAP_W || wy >= MAP_H) return;
+    if (!isCommanding(W2)) {
+      // タップした場所にある軍を選ぶ。可動域が重なっているときは、
+      //  1) タップしたマスに駒がある軍(駒そのものをタップした)
+      //  2) それ以外は可動域がいちばん小さい軍
+      // を優先する(大きな軍の可動域の中にいる小さな軍も選べるように)。
+      const tk = K(wx, wy);
+      const tp = W2.cells.get(tk);
+      let pick = null, pickArea = Infinity;
+      for (const a of W2.armies) {
+        if (!a.alive || !a.zone || !a.zone.set.has(tk)) continue;
+        if (tp && tp.owner === a.id) { pick = a; break; }
+        const area = a.zone.set.size;
+        if (area < pickArea) { pickArea = area; pick = a; }
+      }
+      for (const a of pick ? [pick] : []) {
+        {
+          if (W2.focusId === a.id) {
+            W2.focusId = null;
+            W2.msg = "選択解除";
+          } else {
+            W2.focusId = a.id;
+            camRef.current.manualMode = false;
+            camRef.current.rot = -a.facing * (Math.PI / 2);
+            W2.msg = `注目: ${a.name}`;
+          }
+          bump();
+          return;
+        }
+      }
+      return;
+    }
+    const player2 = W2.armies[W2.playerId];
+    if (!player2.alive) return;
+    const zoneSet = player2.zone ? player2.zone.set : new Set();
+    const k = K(wx, wy), p = W2.cells.get(k);
+    if (W2.handSel) {
+      if (zoneSet.has(k) && !p) {
+        attemptPlayerAction(() => {
+          applyAction(W2, player2, { kind: "drop", type: W2.handSel, tx: wx, ty: wy });
+          W2.msg = "駒を打った。";
+        }, { type: "drop", dropType: W2.handSel, tx: wx, ty: wy });
+        W2.handSel = null;
+        W2.dropSpots = null;
+        bump();
+        return;
+      }
+      W2.handSel = null;
+      W2.dropSpots = null;
+    }
+    if (W2.sel && W2.sel.moves.some(([x, y]) => x === wx && y === wy)) {
+      const mover = W2.cells.get(K(W2.sel.x, W2.sel.y));
+      if (!mover || (W2.playerId != null && mover.owner !== W2.playerId)) {
+        W2.sel = null;
+        bump();
+        return;
+      }
+      const victim = W2.cells.get(k);
+      const fx = W2.sel.x, fy = W2.sel.y;
+      const canPr = promoCheck(mover, victim, fx, fy, wx, wy, W2.playerId, W2.armies);
+      attemptPlayerAction(() => {
+        const v = applyAction(W2, player2, { kind: "move", fx, fy, tx: wx, ty: wy, promote: canPr });
+        if (v && v.t === "K") {
+          const dead = W2.armies.find((x) => x.id === v.owner);
+          addKillGrowth(player2, dead ? dead.kills || 0 : 0);
+          handleDefeat(W2, dead, player2);
+        }
+        const promoMsg = canPr ? (mover.t === "Q" && mover.fromPawn ? "クイーンに昇格!" : "成った。") : "";
+        W2.msg = (v ? `${pieceWord(v, W2.playerId)}を取った。` : "移動した。") + promoMsg;
+      }, { type: "move", fx, fy, tx: wx, ty: wy, promote: canPr });
+      W2.sel = null;
+      bump();
+      return;
+    }
+    if (p && p.owner === W2.playerId) {
+      W2.sel = { x: wx, y: wy, moves: legalMovesFrom(W2.cells, wx, wy, player2.facing, zoneSet) };
+      W2.msg = "移動先(緑丸/赤枠)をタップ。";
+      bump();
+      return;
+    }
+    W2.sel = null;
+    W2.handSel = null;
+    W2.dropSpots = null;
+    bump();
+  }
+  function rotate(dir) {
+    const W2 = g.current;
+    if (W2.playerId === null) return;
+    const player2 = W2.armies[W2.playerId];
+    attemptPlayerAction(() => {
+      player2.facing = (player2.facing + (dir > 0 ? 1 : 3)) % 4;
+      refreshZone(player2);
+      W2.msg = "陣形を回転した。";
+      const zoneSet = player2.zone ? player2.zone.set : new Set();
+      if (W2.sel) {
+        W2.sel = { x: W2.sel.x, y: W2.sel.y, moves: legalMovesFrom(W2.cells, W2.sel.x, W2.sel.y, player2.facing, zoneSet) };
+      }
+      if (W2.dropSpots && W2.handSel) {
+        W2.dropSpots = dropTargets(W2.cells, zoneSet);
+      }
+    }, { type: "rotate", dir });
+  }
+  const REL_LABEL_EN = { front: "Fwd", back: "Back", left: "Left", right: "Right", frontLeft: "Fwd-L", frontRight: "Fwd-R", backLeft: "Back-L", backRight: "Back-R" };
+  const relLabel = (k) => owsLang === "en" ? REL_LABEL_EN[k] : REL_LABEL[k];
+  const REL_LABEL = { front: "前", back: "後", left: "左", right: "右", frontLeft: "斜め左前", frontRight: "斜め右前", backLeft: "斜め左後", backRight: "斜め右後" };
+  function setMarchDirection(rel) {
+    const W2 = g.current;
+    if (W2.playerId === null) return;
+    const player2 = W2.armies[W2.playerId];
+    if (!player2.alive) return;
+    lastRelRef.current = rel;
+    W2.msg = `進軍: ${REL_LABEL[rel]}へ`;
+    player2.marchRel = rel;
+    if (isNetGuest()) netSend({ type: "targetRel", rel });
+    bump();
+  }
+  // 進軍倍率を直接えらぶ(1x/4x/16x)。倍速は進軍中で、王以外の配置駒があるときだけ。
+  function setSpeed(m) {
+    const W2 = g.current;
+    if (W2.playerId === null || pausedRef.current) return;
+    const pl = W2.armies[W2.playerId];
+    if (!pl || !pl.alive) return;
+    if (m > 1) {
+      if (!pl.marchRel) { W2.msg = tr("停止中は倍速できない。", "You can't speed up while stopped."); bump(); return; }
+      if (W2.cells.countOf(pl.id) - 1 <= 0) { W2.msg = tr("配置駒がないので倍速できない。", "No board pieces, so you can't speed up."); bump(); return; }
+    }
+    pl.speedMult = m;
+    if (isNetGuest()) netSend({ type: "speed", mult: m });
+    bump();
+  }
+  function stopMarch() {
+    const W2 = g.current;
+    if (W2.playerId === null) return;
+    lastRelRef.current = null;
+    W2.armies[W2.playerId].marchRel = null;
+    W2.armies[W2.playerId].target = null;
+    W2.armies[W2.playerId].speedMult = 1; // 進軍を止めたら倍速も解除
+    if (W2.sel) {
+      const p = W2.cells.get(K(W2.sel.x, W2.sel.y));
+      if (!p || p.owner !== W2.playerId) W2.sel = null;
+    }
+    W2.msg = "進軍を停止した。";
+    if (isNetGuest()) netSend({ type: "stopTarget" });
+    bump();
+  }
+  const tapRef = useRef(null);
+  tapRef.current = handleTapAt;
+  const gestureRef = useRef({ pointers: new Map(), dragStart: null, pinchStart: null, moved: false, tapCandidate: false });
+  function adjustZoom(mult) {
+    const cam = camRef.current;
+    cam.zoom = Math.max(0.02, Math.min(40, (cam.zoom || 1) * mult));
+  }
+  function recenterCamera() {
+    camRef.current.manualMode = false;
+    const W2 = g.current;
+    const focusOwner2 = focusOwnerOf(W2);
+    const focusArmy2 = focusOwner2 != null ? W2.armies[focusOwner2] : null;
+    camRef.current.rot = focusArmy2 ? -focusArmy2.facing * (Math.PI / 2) : 0;
+    bump();
+  }
+  function rotateCameraStep(dir) {
+    camRef.current.rot = (camRef.current.rot || 0) + dir * (Math.PI / 8);
+    camRef.current.manualMode = true;
+    bump();
+  }
+  function orientCameraToFront() {
+    const W2 = g.current;
+    if (W2.playerId === null) return;
+    const player2 = W2.armies[W2.playerId];
+    if (!player2) return;
+    camRef.current.rot = -player2.facing * (Math.PI / 2);
+    camRef.current.manualMode = true;
+    bump();
+  }
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const gs = gestureRef.current;
+    const centroidAndDist = () => {
+      const pts = [...gs.pointers.values()];
+      return {
+        cx: (pts[0].x + pts[1].x) / 2,
+        cy: (pts[0].y + pts[1].y) / 2,
+        dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+        ang: Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x)
+      };
+    };
+    const toWorldDelta = (dx, dy, cam) => {
+      const c = Math.cos(-cam.rot), s = Math.sin(-cam.rot);
+      return [(dx * c - dy * s) / cam.s, (dx * s + dy * c) / cam.s];
+    };
+    function onPointerDown(e) {
+      const cam = camRef.current;
+      cv.setPointerCapture?.(e.pointerId);
+      gs.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (gs.pointers.size === 1) {
+        gs.dragStart = { x: e.clientX, y: e.clientY, camX: cam.x, camY: cam.y };
+        gs.pinchStart = null;
+        gs.moved = false;
+        gs.tapCandidate = true;
+      } else if (gs.pointers.size === 2) {
+        const { cx, cy, dist, ang } = centroidAndDist();
+        gs.pinchStart = { cx, cy, dist, ang, zoom: cam.zoom || 1, camX: cam.x, camY: cam.y, s: cam.s, rot0: cam.rot, rotEngaged: false };
+        gs.dragStart = null;
+        gs.moved = true;
+        gs.tapCandidate = false;
+      }
+    }
+    function onPointerMove(e) {
+      if (!gs.pointers.has(e.pointerId)) return;
+      gs.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const cam = camRef.current;
+      if (gs.pointers.size === 1 && gs.dragStart) {
+        const dx = e.clientX - gs.dragStart.x, dy = e.clientY - gs.dragStart.y;
+        if (Math.hypot(dx, dy) > 6) gs.moved = true;
+        if (gs.moved) {
+          cam.manualMode = true;
+          const [wdx, wdy] = toWorldDelta(dx, dy, cam);
+          cam.x = Math.max(-15, Math.min(MAP_W + 15, gs.dragStart.camX - wdx));
+          cam.y = Math.max(-15, Math.min(MAP_H + 15, gs.dragStart.camY - wdy));
+        }
+        return;
+      }
+      if (gs.pointers.size === 2 && gs.pinchStart) {
+        const ps = gs.pinchStart;
+        const { cx, cy, dist, ang } = centroidAndDist();
+        cam.manualMode = true;
+        cam.zoom = Math.max(0.02, Math.min(40, ps.zoom * (dist / ps.dist)));
+        let dAng = ang - ps.ang;
+        while (dAng > Math.PI) dAng -= 2 * Math.PI;
+        while (dAng < -Math.PI) dAng += 2 * Math.PI;
+        const DEAD = 0.12;
+        if (!ps.rotEngaged && Math.abs(dAng) > DEAD) ps.rotEngaged = true;
+        cam.rot = ps.rot0 + (ps.rotEngaged ? dAng - Math.sign(dAng) * DEAD : 0);
+        const c = Math.cos(-cam.rot), s2 = Math.sin(-cam.rot);
+        const sdx = cx - ps.cx, sdy = cy - ps.cy;
+        cam.x = Math.max(-15, Math.min(MAP_W + 15, ps.camX - (sdx * c - sdy * s2) / ps.s));
+        cam.y = Math.max(-15, Math.min(MAP_H + 15, ps.camY - (sdx * s2 + sdy * c) / ps.s));
+      }
+    }
+    function onPointerUp(e) {
+      if (!gs.pointers.has(e.pointerId)) return;
+      gs.pointers.delete(e.pointerId);
+      if (gs.pointers.size === 0) {
+        if (!gs.moved && gs.tapCandidate && tapRef.current) tapRef.current(e.clientX, e.clientY);
+        gs.dragStart = null;
+        gs.pinchStart = null;
+        gs.moved = false;
+        gs.tapCandidate = false;
+      } else if (gs.pointers.size === 1) {
+        const cam = camRef.current;
+        const [, pos] = [...gs.pointers.entries()][0];
+        gs.dragStart = { x: pos.x, y: pos.y, camX: cam.x, camY: cam.y };
+        gs.pinchStart = null;
+      }
+    }
+    function onWheel(e) {
+      e.preventDefault();
+      const cam = camRef.current;
+      cam.manualMode = true;
+      if (e.ctrlKey) {
+        adjustZoom(Math.exp(-e.deltaY * 0.01));
+        wheelDebugLog(e, "PINCH", cam, 0, 0, cam.x, cam.y);
+        return;
+      }
+      // マウスホイールは拡大縮小、タッチパッドの2本指スクロールは移動。
+      // Firefoxは行単位(deltaMode=1)で来るので判別しやすいが、Edge/Chromeはマウスでも
+      // 画素単位で来るため、以前はマウスホイールが「上下に移動」になっていた。
+      if (isMouseWheel(e)) {
+        if (e.deltaY) {
+          const notches = e.deltaMode === 1 ? e.deltaY / 3 : e.deltaMode === 2 ? e.deltaY * 3 : e.deltaY / 100;
+          adjustZoom(Math.pow(1.12, -Math.max(-4, Math.min(4, notches))));
+        }
+        wheelDebugLog(e, "WHEEL-ZOOM", cam, 0, 0, cam.x, cam.y);
+        return;
+      }
+      if (!e.deltaX && !e.deltaY) return;
+      const [wdx, wdy] = toWorldDelta(e.deltaX, e.deltaY, cam);
+      const bx = cam.x, by = cam.y;
+      cam.x = Math.max(-15, Math.min(MAP_W + 15, cam.x + wdx));
+      cam.y = Math.max(-15, Math.min(MAP_H + 15, cam.y + wdy));
+      wheelDebugLog(e, "PAN", cam, wdx, wdy, bx, by);
+    }
+    let lastTrackpadAt = 0;
+    function isMouseWheel(e) {
+      if (e.deltaMode !== 0) return true;
+      const t = performance.now();
+      if (e.deltaX !== 0) { lastTrackpadAt = t; return false; }
+      const wd = e.wheelDeltaY;
+      const mouseLike = typeof wd === "number"
+        ? wd !== 0 && Math.abs(wd) % 120 === 0
+        : Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY);
+      if (!mouseLike) { lastTrackpadAt = t; return false; }
+      // タッチパッドの連続スクロール中に偶然120の倍数が来ても拡大縮小にしない
+      return t - lastTrackpadAt > 300;
+    }
+    let wdBox = null, wdRows = [], wdAgg = { n: 0, both: 0, clampX: 0, clampY: 0 };
+    function wheelDebugLog(e, branch, cam, wdx, wdy, bx, by) {
+      if (!/(^|[#&])wd\b/.test(location.hash)) return;
+      const movedX = cam.x - bx, movedY = cam.y - by;
+      const clampedX = Math.abs(wdx) > 1e-9 && Math.abs(movedX) < Math.abs(wdx) * 0.5;
+      const clampedY = Math.abs(wdy) > 1e-9 && Math.abs(movedY) < Math.abs(wdy) * 0.5;
+      wdAgg.n++;
+      if (e.deltaX !== 0 && e.deltaY !== 0) wdAgg.both++;
+      if (clampedX) wdAgg.clampX++;
+      if (clampedY) wdAgg.clampY++;
+      const r = (v) => (Math.round(v * 1e3) / 1e3).toFixed(3).padStart(9);
+      wdRows.unshift(
+        "dx=" + r(e.deltaX) + " dy=" + r(e.deltaY) + " | " + branch +
+        " rot=" + (Math.round(cam.rot * 57.3) || 0) + "° s=" + (Math.round(cam.s * 10) / 10) +
+        " | movedX=" + r(movedX) + (clampedX ? "!" : " ") +
+        " movedY=" + r(movedY) + (clampedY ? "!" : " ")
+      );
+      if (wdRows.length > 40) wdRows.pop();
+      if (!wdBox) {
+        wdBox = document.createElement("div");
+        wdBox.style.cssText = "position:fixed;left:0;bottom:0;z-index:9999;max-height:46vh;overflow:auto;" +
+          "background:rgba(0,0,0,.88);color:#9fe;font:11px ui-monospace,Consolas,monospace;" +
+          "padding:6px 8px;white-space:pre;pointer-events:none;max-width:100vw";
+        document.body.appendChild(wdBox);
+      }
+      wdBox.textContent =
+        "n=" + wdAgg.n + "  両軸同時=" + wdAgg.both +
+        "  Xクランプ=" + wdAgg.clampX + "  Yクランプ=" + wdAgg.clampY +
+        "  cam=(" + (Math.round(cam.x * 10) / 10) + "," + (Math.round(cam.y * 10) / 10) + ")\n" +
+        wdRows.join("\n");
+    }
+    cv.addEventListener("pointerdown", onPointerDown, { passive: true });
+    cv.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerup", onPointerUp, { passive: true });
+    window.addEventListener("pointercancel", onPointerUp, { passive: true });
+    cv.addEventListener("wheel", onWheel, { passive: false });
+    let gestureStart = null;
+    function onGestureStart(e) {
+      e.preventDefault();
+      camRef.current.manualMode = true;
+      gestureStart = { zoom0: camRef.current.zoom || 1 };
+    }
+    function onGestureChange(e) {
+      e.preventDefault();
+      if (!gestureStart) return;
+      camRef.current.zoom = Math.max(0.02, Math.min(40, gestureStart.zoom0 * e.scale));
+    }
+    function onGestureEnd(e) {
+      e.preventDefault();
+      gestureStart = null;
+    }
+    cv.addEventListener("gesturestart", onGestureStart);
+    cv.addEventListener("gesturechange", onGestureChange);
+    cv.addEventListener("gestureend", onGestureEnd);
+    return () => {
+      cv.removeEventListener("pointerdown", onPointerDown);
+      cv.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      cv.removeEventListener("wheel", onWheel);
+      cv.removeEventListener("gesturestart", onGestureStart);
+      cv.removeEventListener("gesturechange", onGestureChange);
+      cv.removeEventListener("gestureend", onGestureEnd);
+    };
+  }, []);
+  function selectHand(t) {
+    const W2 = g.current;
+    if (W2.playerId === null) return;
+    const player2 = W2.armies[W2.playerId];
+    if (!player2.alive) return;
+    if (W2.handSel === t) {
+      W2.handSel = null;
+      W2.dropSpots = null;
+    } else {
+      W2.handSel = t;
+      W2.sel = null;
+      W2.dropSpots = player2.zone ? dropTargets(W2.cells, player2.zone.set) : [];
+      W2.msg = "自陣の可動域内の空きマスに打てる。";
+    }
+    bump();
+  }
+  function draw(cv, wrap, W2) {
+    const chess = W2.variant === "chess";
+    // 端末の解像度どおりに描く(上限3)。上限を2にすると iPhone で盤と駒がぼやけた。
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const Wd = wrap.clientWidth, Hd = wrap.clientHeight;
+    if (cv.width !== Wd * dpr || cv.height !== Hd * dpr) {
+      cv.width = Wd * dpr;
+      cv.height = Hd * dpr;
+      cv.style.width = Wd + "px";
+      cv.style.height = Hd + "px";
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const focusOwner = focusOwnerOf(W2);
+    const focusArmyForCam = focusOwner != null ? W2.armies[focusOwner] : null;
+    const cam = camRef.current;
+    if (cam.zoom == null) cam.zoom = 1;
+    let tX, tY, tScale;
+    if (focusArmyForCam) {
+      const zr = (focusArmyForCam.zone ? focusArmyForCam.zone.r : ZONE_R_BASE) + 3;
+      const zs = focusArmyForCam.zone ? focusArmyForCam.zone.set : null;
+      tScale = Math.max(2, Math.min(30, Math.min(Wd / (zr * 2), Hd / (zr * 2))));
+      // 可動域の真ん中にカメラを合わせる(チェスは偶数マスなので王の位置から半マスずれる)
+      tX = zs ? (zs.x0 + zs.x1 + 1) / 2 : focusArmyForCam.center[0] + 0.5;
+      tY = zs ? (zs.y0 + zs.y1 + 1) / 2 : focusArmyForCam.center[1] + 0.5;
+      cam.baseScale = tScale;
+    } else {
+      tScale = cam.baseScale || cam.s;
+      tX = cam.x;
+      tY = cam.y;
+    }
+    const zoomedTarget = Math.max(0.4, Math.min(60, tScale * cam.zoom));
+    if (!cam.manualMode) {
+      cam.x += (tX - cam.x) * 0.06;
+      cam.y += (tY - cam.y) * 0.06;
+    }
+    cam.s += (zoomedTarget - cam.s) * 0.06;
+    const S = cam.s;
+    if (cam.rot == null) cam.rot = 0;
+    const sx = (x) => (x - cam.x) * S + Wd / 2;
+    const sy = (y) => (y - cam.y) * S + Hd / 2;
+    const halfDiag = Math.hypot(Wd, Hd) / 2;
+    const vx0 = cam.x - halfDiag / S - 1, vx1 = cam.x + halfDiag / S + 1;
+    const vy0 = cam.y - halfDiag / S - 1, vy1 = cam.y + halfDiag / S + 1;
+    ctx.fillStyle = C.field;
+    ctx.fillRect(0, 0, Wd, Hd);
+    ctx.save();
+    ctx.translate(Wd / 2, Hd / 2);
+    ctx.rotate(cam.rot);
+    ctx.translate(-Wd / 2, -Hd / 2);
+    const mixed = W2.variant === "mixed";
+    if (chess || mixed) {
+      // チェス盤/将棋×チェス盤: N×Nマス分の画像を一度だけ作り、1枚ずつ正しい位置に貼る。
+      // (以前は模様の敷き詰め(pattern)を使っていたが、iPhoneでは拡大縮小したときに
+      //  模様の繰り返しに少しずつ誤差がたまり、マス目と駒がずれていた。
+      //  1枚ずつ座標を指定して貼れば、どの位置でもマス目は駒とぴったり合う)
+      ctx.fillStyle = mixed ? (S >= 4 ? C.mixLight : C.mixMid) : (S >= 4 ? C.chessLight : C.chessMid);
+      ctx.fillRect(sx(0), sy(0), MAP_W * S, MAP_H * S);
+      if (S >= 4) {
+        const gx0 = Math.max(0, Math.floor(vx0)), gx1 = Math.min(MAP_W - 1, Math.ceil(vx1));
+        const gy0 = Math.max(0, Math.floor(vy0)), gy1 = Math.min(MAP_H - 1, Math.ceil(vy1));
+        const tile = boardTile(mixed ? "mixed" : "chess", S * dpr);
+        const N = tile.n, B = tile.bucket;
+        const bx0 = Math.floor(gx0 / N) * N, by0 = Math.floor(gy0 / N) * N;
+        const ov = 0.6 / dpr; // 継ぎ目が見えないよう、ごくわずかに重ねて貼る
+        ctx.imageSmoothingQuality = "high";
+        for (let by = by0; by <= gy1; by += N) {
+          const hcells = Math.min(N, MAP_H - by);
+          for (let bx = bx0; bx <= gx1; bx += N) {
+            const wcells = Math.min(N, MAP_W - bx);
+            ctx.drawImage(tile.canvas, 0, 0, wcells * B, hcells * B, sx(bx), sy(by), wcells * S + (bx + wcells < MAP_W ? ov : 0), hcells * S + (by + hcells < MAP_H ? ov : 0));
+          }
+        }
+      }
+    } else {
+      ctx.fillStyle = C.board;
+      ctx.fillRect(sx(0), sy(0), MAP_W * S, MAP_H * S);
+    }
+    ctx.strokeStyle = "rgba(74,52,26,0.35)";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(sx(0), sy(0), MAP_W * S, MAP_H * S);
+    ctx.strokeStyle = chess ? C.chessEdge : C.boardEdge;  // 将棋・将棋×チェスは木の縁
+    ctx.lineWidth = 3;
+    ctx.strokeRect(sx(0), sy(0), MAP_W * S, MAP_H * S);
+    ctx.strokeStyle = "rgba(255,235,190,0.35)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sx(0) + 4, sy(0) + 4, MAP_W * S - 8, MAP_H * S - 8);
+    if (!chess && !mixed && S >= 4) {
+      // 盤の木目の粒は1回の塗りでまとめて描く(以前は1粒ずつ塗っていた)
+      ctx.fillStyle = "rgba(139,111,62,0.14)";
+      ctx.beginPath();
+      for (const [x, y, r] of W2.speckles) {
+        if (x < vx0 || x > vx1 || y < vy0 || y > vy1) continue;
+        const px = sx(x), py = sy(y), rr = r * S * 0.08 + 0.6;
+        ctx.moveTo(px + rr, py);
+        ctx.arc(px, py, rr, 0, 6.2832);
+      }
+      ctx.fill();
+    }
+    if (!chess && !mixed && S >= 6) {
+      const gx0 = Math.max(0, Math.floor(vx0)), gx1 = Math.min(MAP_W, Math.ceil(vx1));
+      const gy0 = Math.max(0, Math.floor(vy0)), gy1 = Math.min(MAP_H, Math.ceil(vy1));
+      ctx.strokeStyle = "rgba(74,52,26,0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = gx0; x <= gx1; x++) {
+        ctx.moveTo(sx(x), sy(gy0));
+        ctx.lineTo(sx(x), sy(gy1));
+      }
+      for (let y = gy0; y <= gy1; y++) {
+        ctx.moveTo(sx(gx0), sy(y));
+        ctx.lineTo(sx(gx1), sy(y));
+      }
+      ctx.stroke();
+    }
+    for (const a of W2.armies) {
+      if (!a.alive || !a.zone) continue;
+      const zr = a.zone.r;
+      const zs = a.zone.set;
+      const x0 = Math.max(0, zs.x0), x1 = Math.min(MAP_W - 1, zs.x1);
+      const y0 = Math.max(0, zs.y0), y1 = Math.min(MAP_H - 1, zs.y1);
+      if (x1 < vx0 || x0 > vx1 || y1 < vy0 || y0 > vy1) continue;
+      const col = (W2.playerId != null && a.id === W2.playerId) ? PLAYER_COLOR : a.color;
+      ctx.fillStyle = col.zone;
+      ctx.fillRect(sx(x0), sy(y0), (x1 - x0 + 1) * S, (y1 - y0 + 1) * S);
+      const isFocus = !isCommanding(W2) && a.id === W2.focusId;
+      ctx.strokeStyle = isFocus ? "#FFD866" : col.zoneEdge;
+      ctx.lineWidth = isFocus ? 3 : 2;
+      const lw = (isFocus ? 3 : 2) / 2;
+      ctx.strokeRect(sx(x0) + lw, sy(y0) + lw, (x1 - x0 + 1) * S - lw * 2, (y1 - y0 + 1) * S - lw * 2);
+      const kx = a.center[0], ky = a.center[1];
+      if (S >= 5) {
+        ctx.fillStyle = col.chip;
+        ctx.font = `${Math.max(9, Math.floor(S * 0.45))}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.save();
+        ctx.translate(sx(kx + 0.5 - F[a.facing][0] * (zr + 1.6)), sy(ky + 0.5 - F[a.facing][1] * (zr + 1.6)));
+        ctx.rotate(-cam.rot);
+        ctx.fillText(a.name, 0, 0);
+        ctx.restore();
+        const fx = kx + 0.5 + F[a.facing][0] * (zr + 1.4), fy = ky + 0.5 + F[a.facing][1] * (zr + 1.4);
+        ctx.save();
+        ctx.translate(sx(fx), sy(fy));
+        ctx.rotate(a.facing * Math.PI / 2);
+        ctx.strokeStyle = col.chip;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-S * 0.4, S * 0.2);
+        ctx.lineTo(0, -S * 0.2);
+        ctx.lineTo(S * 0.4, S * 0.2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // 画面に映っている範囲のマスだけを引いて駒を描く。
+    const px0 = Math.max(0, Math.floor(vx0)), px1 = Math.min(MAP_W - 1, Math.ceil(vx1));
+    const py0 = Math.max(0, Math.floor(vy0)), py1 = Math.min(MAP_H - 1, Math.ceil(vy1));
+    // 縮小表示の駒は色ごとにまとめて1回で塗る
+    const chipBatch = S < 5 ? new Map() : null;
+    // 駒の形は同じ倍率なら全駒共通なので、1フレームに1回だけ作って使い回す
+    const komaPath = chipBatch || chess ? null : makeKomaPath(S);  // 選択中の駒の縁取りに使う
+    const anyChess = W2.variant !== "shogi";
+    const tNow = now();
+    const chessGrads = W2.variant !== "shogi" && !chipBatch ? makeChessGrads(ctx) : null;
+    // 駒の影は shadowBlur を使わず、少しずらした半透明の同じ形を先に塗って表す
+    const shadowOn = S >= 14;
+    const shD = Math.max(1, S * 0.05 / dpr), shX = Math.sin(cam.rot) * shD, shY = Math.cos(cam.rot) * shD;
+    if (!chipBatch && S >= 11) {
+      ctx.font = `${Math.floor(S * 0.62)}px ${KOMAFONT}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+    }
+    // 駒は1枚ずつ図形や文字を描くと重いので、同じ見た目の駒を一度だけ画像にして使い回す。
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    const baseTf = ctx.getTransform();
+    const pxS = S * dpr;
+    const drawPieceAt = (x, y, p) => {
+      const army = W2.armies[p.owner];
+      const col = (W2.playerId != null && army.id === W2.playerId) ? PLAYER_COLOR : army.color;
+      const cx = sx(x + 0.5), cy = sy(y + 0.5);
+      if (chipBatch) {
+        let list = chipBatch.get(col.chip);
+        if (!list) chipBatch.set(col.chip, list = []);
+        list.push(cx - S * 0.35, cy - S * 0.35);
+        return;
+      }
+      const selected = W2.sel && W2.sel.x === x && W2.sel.y === y;
+      const canAct = selected && tNow - army.lastAction >= MOVE_COOLDOWN;
+      const chessStyle = anyChess && pieceIsChessStyle(p.t, p.owner);
+      if (selected && chessStyle) {
+        ctx.fillStyle = canAct ? "rgba(166,204,70,0.88)" : "rgba(232,96,76,0.6)";
+        ctx.fillRect(sx(x), sy(y), S, S);
+      }
+      const sp = pieceSprite(p, army, col, chessStyle, pxS, W2.playerId, shadowOn);
+      const f = S / sp.bucket; // 画像1画素 = 画面の何CSS画素か
+      ctx.translate(cx, cy);
+      ctx.rotate(army.facing * Math.PI / 2);
+      ctx.drawImage(sp.canvas, -sp.half * f, -sp.half * f, sp.size * f, sp.size * f);
+      if (selected && !chessStyle) {
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = canAct ? "#9FD08A" : C.danger;
+        ctx.stroke(komaPath);
+      }
+      ctx.setTransform(baseTf);
+      if (!chessStyle && !army.alive && S >= 10) {
+        ctx.strokeStyle = "rgba(0,0,0,0.6)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - S * 0.3, cy - S * 0.3);
+        ctx.lineTo(cx + S * 0.3, cy + S * 0.3);
+        ctx.stroke();
+      }
+    };
+
+    if ((px1 - px0 + 1) * (py1 - py0 + 1) < W2.cells.size) {
+      for (let y = py0; y <= py1; y++) for (let x = px0; x <= px1; x++) {
+        const p = W2.cells.get(K(x, y));
+        if (p) drawPieceAt(x, y, p);
+      }
+    } else {
+      for (const [k, p] of W2.cells) {
+        const ci = k.indexOf(",");
+        const x = +k.slice(0, ci);
+        if (x < vx0 || x > vx1) continue;
+        const y = +k.slice(ci + 1);
+        if (y < vy0 || y > vy1) continue;
+        drawPieceAt(x, y, p);
+      }
+    }
+    if (chipBatch) {
+      const cw = S * 0.7;
+      for (const [color, list] of chipBatch) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        for (let i = 0; i < list.length; i += 2) ctx.rect(list[i], list[i + 1], cw, cw);
+        ctx.fill();
+      }
+    }
+    // 自軍(観戦中は注目している軍)の可動域をはっきり見せる:
+    // 外側を少し暗くし、境目を光る金の枠と四隅のかぎで囲む。
+    const hl = focusArmyForCam && focusArmyForCam.alive && focusArmyForCam.zone ? focusArmyForCam : null;
+    if (hl) {
+      const zs = hl.zone.set;
+      const zx0 = Math.max(0, zs.x0), zx1 = Math.min(MAP_W - 1, zs.x1), zy0 = Math.max(0, zs.y0), zy1 = Math.min(MAP_H - 1, zs.y1);
+      const rx = sx(zx0), ry = sy(zy0), rw = (zx1 - zx0 + 1) * S, rh = (zy1 - zy0 + 1) * S;
+      const mine = isCommanding(W2);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sx(vx0 - 2), sy(vy0 - 2), (vx1 - vx0 + 4) * S, (vy1 - vy0 + 4) * S);
+      ctx.rect(rx, ry, rw, rh);
+      ctx.fillStyle = mine ? "rgba(10,8,4,0.12)" : "rgba(10,8,4,0.07)";
+      ctx.fill("evenodd");
+      // ぼかし影(重い)の代わりに、太く薄い線+細い線で柔らかい光に見せる
+      ctx.strokeStyle = "rgba(255,206,96,0.16)";
+      ctx.lineWidth = 6;
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.strokeStyle = "rgba(255,211,106,0.7)";
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(rx, ry, rw, rh);
+      const cl = Math.max(6, Math.min(rw, rh) * 0.09);
+      ctx.lineWidth = 3;
+      ctx.lineCap = "square";
+      ctx.strokeStyle = "rgba(255,226,154,0.8)";
+      ctx.beginPath();
+      ctx.moveTo(rx, ry + cl); ctx.lineTo(rx, ry); ctx.lineTo(rx + cl, ry);
+      ctx.moveTo(rx + rw - cl, ry); ctx.lineTo(rx + rw, ry); ctx.lineTo(rx + rw, ry + cl);
+      ctx.moveTo(rx + rw, ry + rh - cl); ctx.lineTo(rx + rw, ry + rh); ctx.lineTo(rx + rw - cl, ry + rh);
+      ctx.moveTo(rx + cl, ry + rh); ctx.lineTo(rx, ry + rh); ctx.lineTo(rx, ry + rh - cl);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (W2.playerId !== null) {
+      const spots = W2.sel ? W2.sel.moves : W2.dropSpots || [];
+      const spotOwner = W2.armies[W2.playerId];
+      const spotReady = spotOwner ? now() - spotOwner.lastAction >= MOVE_COOLDOWN : false;
+      const readyColor = "rgba(159,208,138,0.9)";
+      const waitColor = "rgba(232,96,76,0.9)";
+      for (const [x, y] of spots) {
+        const occupied = W2.cells.has(K(x, y));
+        const col = spotReady ? readyColor : waitColor;
+        if (occupied) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.4;
+          ctx.strokeRect(sx(x) + 2, sy(y) + 2, S - 4, S - 4);
+        } else {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(sx(x + 0.5), sy(y + 0.5), S * 0.14, 0, 7);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+    if (W2.banner && Date.now() < W2.banner.until) {
+      const a = Math.min(1, (W2.banner.until - Date.now()) / 600);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "rgba(12,15,11,0.5)"; // 下の盤が透けて見えるよう薄めに
+      ctx.fillRect(0, Hd * 0.3, Wd, 84);
+      ctx.fillStyle = W2.banner.tone === "good" ? C.gold : C.danger;
+      ctx.font = `700 ${Math.min(30, Wd * 0.07)}px ${SERIF}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(W2.banner.text, Wd / 2, Hd * 0.3 + 32);
+      ctx.fillStyle = C.text;
+      ctx.font = `${Math.min(13, Wd * 0.034)}px sans-serif`;
+      ctx.fillText(W2.banner.sub, Wd / 2, Hd * 0.3 + 62);
+      ctx.globalAlpha = 1;
+    }
+  }
+  const h = React.createElement;
+  const W = g.current;
+  const worldChess = W.variant === "chess";
+  const worldMixed = W.variant === "mixed";
+  const player0 = W.playerId !== null ? W.armies[W.playerId] || null : null;
+  const isPlay = W.playerId !== null && player0 !== null && !W.myDefeated;
+  const player = player0;
+  const focusArmy = isPlay ? player : W.armies[W.focusId] || null;
+  const cdRemain = focusArmy ? Math.max(0, MOVE_COOLDOWN - (now() - focusArmy.lastMove)) / 1e3 : 0;
+  const marchRemain = marchCountdown(focusArmy, now(), W.marchAnchor);
+  const remaining = W.armies.filter((a) => a.alive && a.id !== W.playerId).length;
+  const hand = player ? player.hand || {} : {};
+  let myPieceCount = 0;
+  if (isPlay) myPieceCount = Math.max(0, W.cells.countOf(W.playerId) - 1);
+  let marchStatus = null, marching = false;
+  if (isPlay && player && player.alive) {
+    if (player.marchRel && lastRelRef.current) {
+      marchStatus = relLabel(lastRelRef.current) || relLabel("front");
+      marching = true;
+    } else {
+      marchStatus = tr("停止", "Stopped");
+    }
+  }
+  const paused = confirmExit && pausedRef.current;
+  const panelStyle = { background: C.panel, borderBottom: `1px solid ${C.panelEdge}`, boxShadow: "inset 0 1px 0 rgba(255,205,140,0.15), inset 0 -3px 6px rgba(0,0,0,0.4)" };
+  const modeBadge = started
+    ? W.mode === "openworld"
+      ? `${tr("ネット対戦", "Online")}${netRef.current.roomCode ? " " + netRef.current.roomCode : ""}`
+      : lang === "en"
+        ? `${worldMixed ? "Mixed" : worldChess ? "Chess" : "Shogi"} ${isPlay ? "vs AI" : "watch"}`
+        : `${worldMixed ? "将棋×チェス" : worldChess ? "チェス" : "将棋"}・${isPlay ? "AI対戦" : "AI観戦"}`
+    : "-";
+  // タイトル画面の説明(選んでいるワールドと言語に合わせて書き換える)
+  const tc = variant === "chess";
+  const tm = variant === "mixed";
+  const en = lang === "en";
+  const kw = tc ? tr("キング", "king") : tm ? tr("王・キング", "king") : tr("王", "king");
+  const chessMoves = [
+    tr("♚\uFE0E キング: 周りに1マス", "♚\uFE0E King: 1 square in any direction"),
+    tr("♛\uFE0E クイーン: 縦・横・斜めにどこまでも", "♛\uFE0E Queen: any distance straight or diagonal"),
+    tr("♜\uFE0E ルーク: 縦・横にどこまでも", "♜\uFE0E Rook: any distance straight"),
+    tr("♝\uFE0E ビショップ: 斜めにどこまでも", "♝\uFE0E Bishop: any distance diagonal"),
+    tr("♞\uFE0E ナイト: L字に跳ぶ(間の駒を飛び越えられる)", "♞\uFE0E Knight: jumps in an L shape, over other pieces"),
+    tr("♟\uFE0E ポーン: 前に1マス。駒を取るときだけ斜め前", "♟\uFE0E Pawn: 1 square forward, captures only diagonally forward")
+  ];
+  const shogiMoves = [
+    tr("玉・王: 周りに1マス", "King (玉/王): 1 square in any direction"),
+    tr("飛: 縦・横にどこまでも", "Rook (飛): any distance straight"),
+    tr("角: 斜めにどこまでも", "Bishop (角): any distance diagonal"),
+    tr("金: 斜め後ろ以外の6方向に1マス", "Gold (金): 1 square any way except diagonally back"),
+    tr("銀: 前の3方向と斜め後ろに1マス", "Silver (銀): 1 square forward or diagonally"),
+    tr("桂: 2マス前の左右へ跳ぶ(間の駒を飛び越えられる)", "Knight (桂): jumps two ahead and one to the side, over pieces"),
+    tr("香: 前にどこまでも", "Lance (香): any distance forward"),
+    tr("歩: 前に1マス", "Pawn (歩): 1 square forward")
+  ];
+  const chessPromo = tr("ポーンは敵の可動域に入るとクイーンに昇格する。", "A pawn becomes a queen when it enters an enemy's zone.");
+  const shogiPromo = tr("敵の可動域に入る・その中で動く・そこから出ると成る(本物の将棋の敵陣と同じ)。飛は竜(+斜め1マス)、角は馬(+縦横1マス)、銀・桂・香・歩は金の動きになる。",
+    "A piece promotes when it moves into, inside, or out of an enemy zone, like the enemy camp in real shogi. Rook becomes Dragon (+1 diagonal), Bishop becomes Horse (+1 straight), and Silver, Knight, Lance and Pawn move like Gold.");
+  const introRows = [];
+  if (tm) {
+    introRows.push(
+      [tr("世界", "World"), [
+        tr("480×480の大地に、二つ名を持つ最大200軍。", "Up to 200 named armies on a 480×480 land."),
+        tr("将棋の軍とチェスの軍が入り乱れ、全軍が互いに敵。", "Shogi armies and chess armies fight side by side, and every army is everyone's enemy."),
+        tr("参戦するときは、将棋軍かチェス軍かを選べる。", "When you join, you choose to lead a shogi army or a chess army.")
+      ]],
+      [tr("可動域", "Zone"), [
+        tr("将棋軍: 王を中心とした9×9", "Shogi army: a 9×9 zone around the king"),
+        tr("チェス軍: キングを中心とした8×8", "Chess army: an 8×8 zone around the king"),
+        tr("どちらも敵の王・キングを討つたび縦横+2マス拡大。", "Either way, each enemy king you take grows it by 2 squares each way.")
+      ]],
+      [tr("将棋の駒", "Shogi pieces"), shogiMoves, shogiPromo],
+      [tr("チェスの駒", "Chess pieces"), chessMoves, chessPromo],
+      [tr("持ち駒", "Hand"), [
+        tr("取った駒は、将棋の駒でもチェスの駒でも持ち駒になる。", "Every piece you capture, shogi or chess, goes to your hand."),
+        tr("持ち駒は自軍の可動域の空きマスに打てる。チェス軍が金や銀を打ったり、将棋軍がクイーンやナイトを打ったりもできる。", "You can drop it on any empty square in your zone, so a chess army can drop a Gold, and a shogi army can drop a Queen or a Knight."),
+        tr("打った駒は自軍の駒になる。", "A dropped piece fights for you.")
+      ], tr("普通のチェスでは取った駒は盤から消えるだけで使えないが、このゲームでは自分の駒として使える。", "In normal chess, captured pieces just leave the board. Here you can use them as your own.")]
+    );
+  } else {
+    introRows.push(
+      [tr("世界", "World"), en
+        ? `Up to 200 named armies on a 480×480 land. Every army is everyone's enemy. ${tc ? "Only chess armies live in the chess world." : "Only shogi armies live in the shogi world."}`
+        : `480×480の大地に、二つ名を持つ最大200軍。全軍が互いに敵。${tc ? "チェスワールドにはチェスの軍だけが集まる。" : "将棋ワールドには将棋の軍だけが集まる。"}`],
+      [tr("可動域", "Zone"), tc
+        ? tr("駒が動けるのはキングを中心とした8×8。敵キングを討つたび縦横+2マス拡大(10×10、12×12…)。", "Your pieces can move inside an 8×8 zone around your king. Each enemy king you take grows it by 2 squares each way (10×10, 12×12…).")
+        : tr("駒が動けるのは王を中心とした9×9。敵王を討つたび縦横+2マス拡大(11×11、13×13…)。", "Your pieces can move inside a 9×9 zone around your king. Each enemy king you take grows it by 2 squares each way (11×11, 13×13…).")],
+      [tr("駒の動き", "Pieces"), tc ? chessMoves : shogiMoves, tc ? chessPromo : shogiPromo]
+    );
+    if (tc) introRows.push([tr("持ち駒", "Hand"), tr("取った駒は持ち駒になり、自軍の可動域の空きマスに打てる。打った駒は自軍の駒になる。", "Captured pieces go to your hand. You can drop them on any empty square in your zone, and they fight for you."),
+      tr("普通のチェスでは取った駒は盤から消えるだけで使えないが、このゲームでは自分の駒として使える。", "In normal chess, captured pieces just leave the board. Here you can use them as your own.")]);
+  }
+  introRows.push(
+    [tr("進軍", "March"), tr("十字ボタンで方向を指定。全軍が15秒ごとに一斉前進し、止まった敵駒は踏み潰して捕獲。", "Pick a direction with the pad. Every army advances together every 15 seconds, trampling and capturing enemy pieces in the way."),
+      en ? "If two pieces land on the same square, only one survives. Kings too." : `同じマスに衝突したら、生き残るのは一方だけ。${kw}も例外なし。`],
+    [tr("倍速", "Speed"), en
+      ? "You can march at 4x or 16x. At 4x your board pieces drop to 0.9× every 10 seconds, at 16x every second (the king is never lost). It needs board pieces and turns off when you stop marching."
+      : `進軍を倍速にできる。4倍は10秒ごと、16倍は1秒ごとに、盤上の配置駒が0.9倍に減る(${kw}は減らない)。配置駒がないと使えず、進軍を止めると等倍に戻る。`,
+      tr("敵も同じように倍速で攻めてくる。", "Enemies speed up and attack the same way.")],
+    [tr("指し手", "Moves"), tr("移動・打ち・回転は5秒に1回。敵も側面への回り込みを仕掛けてくる。", "You can move, drop, or rotate once every 5 seconds. Enemies will try to flank you.")],
+    [tr("一時停止", "Pause"), tr("対戦中に右上の✕を押すと一時停止。再開・観戦切替・タイトルへ戻るを選べる。", "Tap ✕ at the top right during a game to pause. Then resume, switch to watching, or go back to the title.")]
+  );
+  if (!tc && !tm) introRows.push([tr("ネット対戦", "Online"), tr("同じ世界に最大60軍でリアルタイム参加。誰もいなくても即参戦でき、後から合流もできる。離脱すると玉は消え、残りの駒は残骸として残る。", "Up to 60 armies share one live world. Join any time, even if it's empty. When you leave, your king disappears and your other pieces stay behind as wreckage.")]);
+
+  const langBtn = (key, label) => h("button", {
+    key, onClick: () => setLang(key), "aria-pressed": lang === key,
+    style: { fontSize: 12, padding: "5px 11px", borderRadius: 7, cursor: "pointer", fontFamily: key === "en" ? ENFONT : SERIF,
+      background: lang === key ? C.gold : "transparent", color: lang === key ? "#1a1408" : C.sub, border: "none", fontWeight: lang === key ? 700 : 400 }
+  }, label);
+  const langSwitch = h("div", { style: { display: "flex", justifyContent: "flex-end", marginBottom: 8 } },
+    h("div", { role: "group", "aria-label": "Language", style: { display: "inline-flex", gap: 2, padding: 2, borderRadius: 9, border: `1px solid ${C.panelEdge}`, background: "rgba(0,0,0,0.3)" } },
+      langBtn("ja", "日本語"), langBtn("en", "English")));
+  const variantBtn = (key, label, sub) => h("button", {
+    key,
+    onClick: () => setVariant(key),
+    "aria-pressed": variant === key,
+    style: {
+      flex: "1 1 0", minWidth: 0, padding: "clamp(7px,1.2vw,12px) 10px", borderRadius: 8, cursor: "pointer",
+      background: variant === key ? "rgba(227,194,126,0.22)" : "rgba(0,0,0,0.25)",
+      color: variant === key ? "#F0D48A" : C.sub,
+      border: `1px solid ${variant === key ? C.gold : C.panelEdge}`,
+      boxShadow: variant === key ? "inset 0 0 0 1px rgba(255,222,150,0.25)" : "none",
+      display: "flex", flexDirection: "column", alignItems: "center", gap: 2
+    }
+  },
+    h("span", { style: { fontFamily: SERIF, fontWeight: 800, fontSize: "clamp(14px,2vw,19px)" } }, label),
+    h("span", { style: { fontSize: "clamp(9.5px,1.2vw,12px)", opacity: 0.85 } }, sub)
+  );
+  return h("div", { className: "ows-fill", style: { position: "fixed", top: 0, left: 0, right: 0, bottom: 0, boxSizing: "border-box", display: "flex", flexDirection: "column", background: C.field, color: C.text, fontFamily: SERIF, userSelect: "none", overflow: "hidden", touchAction: "none", overscrollBehavior: "none" } },
+    // ===== 上部バー =====
+    h("div", { style: { ...panelStyle, display: "flex", alignItems: "center", gap: 5, padding: "calc(var(--ows-top) + 7px) 8px 5px", flexWrap: "nowrap", minWidth: 0 } },
+      h("span", { style: { fontFamily: lang === "en" ? ENFONT : SERIF, fontSize: lang === "en" ? 12.5 : 13, fontWeight: lang === "en" ? 700 : 800, letterSpacing: 0, whiteSpace: "nowrap", flexShrink: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: "#F0D48A", textShadow: "0 1px 0 rgba(0,0,0,0.75), 0 -1px 0 rgba(255,235,180,0.25), 0 2px 3px rgba(0,0,0,0.5)" } }, tr("オープンワールド将棋", "Open World Chess")),
+      h("span", { style: { fontSize: 9, padding: "2px 6px", borderRadius: 9, background: "rgba(201,169,106,0.15)", color: C.gold, border: `1px solid ${C.gold}44`, whiteSpace: "nowrap", flexShrink: 0, lineHeight: 1.3 } }, modeBadge),
+      h("span", { style: { flex: 1, minWidth: 0 } }),
+      started && h("button", { onClick: () => setShowArmyList((v) => !v), title: tr("軍一覧", "Armies"), style: { fontSize: 9, padding: "3px 7px", borderRadius: 8, background: showArmyList ? "rgba(201,169,106,0.28)" : "rgba(255,255,255,0.06)", color: C.gold, border: `1px solid ${C.gold}55`, whiteSpace: "nowrap", flexShrink: 0, lineHeight: 1.3, display: "inline-flex", alignItems: "center", gap: 3 } }, tr("残存 ", "Alive "), remaining + (isPlay && player.alive ? 1 : 0), "/", W.mode === "openworld" ? W.cap || CAP : CAP, h(Icon, { name: "arrow", size: 8, rotate: showArmyList ? 0 : 180 })),
+      started && h("button", { onClick: openMenu, title: W.mode === "openworld" ? tr("メニュー", "Menu") : tr("一時停止", "Pause"), style: { fontSize: 11, width: 26, height: 24, padding: 0, borderRadius: 8, background: "rgba(232,96,76,0.12)", color: C.danger, border: `1px solid ${C.danger}55`, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 } }, "✕")
+    ),
+    // ===== 軍一覧 =====
+    started && h("div", { style: { maxHeight: showArmyList ? 52 : 0, overflow: "hidden", transition: "max-height 220ms ease", flexShrink: 0 } },
+      h("div", { className: "ows-scroll", style: { ...panelStyle, display: "flex", gap: 6, alignItems: "center", padding: "6px 10px", minHeight: 34, overflowX: "auto", touchAction: "pan-x", overscrollBehavior: "contain", whiteSpace: "nowrap" } },
+        (showArmyList ? [...W.armies].filter((a) => a.alive).sort((x, y) => y.kills - x.kills || x.id - y.id) : []).map((a, i) => {
+          const isSelf = isPlay && a.id === W.playerId;
+          const isFocus = !isPlay && a.id === W.focusId;
+          return h("button", {
+            key: a.id,
+            onClick: () => {
+              const w = g.current;
+              const pa = w.playerId !== null ? w.armies[w.playerId] : null;
+              const commanding = !!(pa && pa.alive && !w.myDefeated);
+              if (!commanding) {
+                if (w.focusId === a.id) {
+                  w.focusId = null;
+                  w.msg = tr("選択解除", "Deselected");
+                } else {
+                  w.focusId = a.id;
+                  camRef.current.manualMode = false;
+                  camRef.current.rot = -a.facing * (Math.PI / 2);
+                  w.msg = `注目: ${a.name}`;
+                }
+              } else {
+                camRef.current.x = a.center[0] + 0.5;
+                camRef.current.y = a.center[1] + 0.5;
+                camRef.current.manualMode = true;
+                w.msg = `注目: ${a.name}`;
+              }
+              bump();
+            },
+            style: { fontSize: 11, padding: "4px 9px", borderRadius: 12, background: isFocus || isSelf ? "rgba(255,216,102,0.18)" : "rgba(255,255,255,0.05)", color: isSelf ? C.gold : a.color.chip, border: `1px solid ${isFocus || isSelf ? "#FFD866" : "#8B6F3E"}`, flexShrink: 0, fontWeight: isSelf ? 700 : 400 }
+          }, i + 1, ". ", worldMixed ? (a.kind === "chess" ? "\u265A\uFE0E " : "☗ ") : "", a.name, tr(" 討", " · kills "), a.kills);
+        })
+      )
+    ),
+    // ===== 持ち駒 / 注目軍 =====
+    isPlay
+      ? h("div", { style: { ...panelStyle, display: "flex", gap: 6, alignItems: "center", padding: "4px 10px", minHeight: 34 } },
+          h("span", { style: { fontSize: 11, color: C.sub, whiteSpace: "nowrap" } }, tr("持ち駒", "Hand")),
+          Object.keys(hand).length === 0 && h("span", { style: { fontSize: 11, color: "#5b6553" } }, tr("なし", "None")),
+          Object.entries(hand).map(([t, n]) => h("button", {
+            key: t,
+            onClick: () => selectHand(t),
+            disabled: !player.alive,
+            title: pieceIsChessStyle(t, player.id) ? (lang === "en" ? CHESS_EN[t] : CHESS_JA[t]) : KANJI[t],
+            style: { fontFamily: pieceIsChessStyle(t, player.id) ? CHESSFONT : KOMAFONT, fontSize: pieceIsChessStyle(t, player.id) ? 17 : 15, lineHeight: 1, padding: "5px 8px", background: W.handSel === t ? C.gold : "#3a2a15", color: W.handSel === t ? "#1a1408" : C.text, border: `1px solid ${C.panelEdge}`, borderRadius: 6 }
+          }, handIcon(t, player.id, h), n > 1 ? h("span", { style: { fontSize: 10, fontFamily: SERIF } }, "×", n) : null)),
+          h("span", { style: { flex: 1 } }),
+          player.kills > 0 && h("span", { style: { fontSize: 11, color: C.gold } }, tr("討王", "Kills "), player.kills, tr("(域", " (zone "), zoneSideFor(player), "²)")
+        )
+      : h("div", { className: "ows-scroll", style: { ...panelStyle, display: "flex", gap: 8, alignItems: "center", padding: "4px 10px", minHeight: 34, overflowX: "auto", touchAction: "pan-x", whiteSpace: "nowrap" } },
+          h("span", { style: { fontSize: 11, color: C.sub, whiteSpace: "nowrap", flexShrink: 0 } }, tr("注目: ", "Focus: "), focusArmy ? focusArmy.name : "-"),
+          focusArmy && focusArmy.kills > 0 && h("span", { style: { fontSize: 11, color: C.gold, flexShrink: 0 } }, tr("討王", "Kills "), focusArmy.kills, tr("(域", " (zone "), zoneSideFor(focusArmy), "²)"),
+          focusArmy && h("span", { style: { fontSize: 11, color: C.sub, whiteSpace: "nowrap", flexShrink: 0, marginLeft: 2 } }, tr("持ち駒", "Hand")),
+          focusArmy && Object.keys(focusArmy.hand || {}).length === 0 && h("span", { style: { fontSize: 11, color: "#5b6553", flexShrink: 0 } }, tr("なし", "None")),
+          focusArmy && Object.entries(focusArmy.hand || {}).map(([t, n]) => h("span", {
+            key: t,
+            style: { fontFamily: pieceIsChessStyle(t, focusArmy.id) ? CHESSFONT : KOMAFONT, fontSize: pieceIsChessStyle(t, focusArmy.id) ? 16 : 14, lineHeight: 1, padding: "3px 6px", background: "#3a2a15", color: C.text, border: `1px solid ${C.panelEdge}`, borderRadius: 5, flexShrink: 0 }
+          }, handIcon(t, focusArmy.id, h), n > 1 ? h("span", { style: { fontSize: 9, fontFamily: SERIF } }, "×", n) : null)),
+          h("span", { style: { flex: 1, minWidth: 0 } })
+        ),
+    // ===== 盤面 =====
+    h("div", { ref: wrapRef, style: { flex: 1, position: "relative", minHeight: 0 } },
+      h("canvas", { ref: canvasRef, style: { display: "block", touchAction: "none" } }),
+      isPlay && h("div", { style: { position: "absolute", bottom: 14, zIndex: 20, ...(dpadLeft ? { left: 14 } : { right: 14 }), display: "flex", flexDirection: "column", alignItems: "center", gap: 6 } },
+        // 進軍倍率: 1x / 4x / 16x を1回で選べる(十字キーと同じ幅に3等分)。フォントは他のボタンと同じ(継承)。
+        h("div", { role: "group", "aria-label": tr("進軍倍率", "March speed"), title: tr(`4倍:10秒ごと、16倍:1秒ごとに配置駒が0.9倍(${kingWord()}は減らない)。停止中や配置駒がない時は使えない`, "4x: every 10 s, 16x: every 1 s, your board pieces drop to 0.9× (the king is never lost). Unavailable while stopped or with no board pieces."), style: { display: "flex", gap: 4, width: 146 } },
+          [1, 4, 16].map((m) => {
+            const cur = player.speedMult || 1;
+            const on = cur === m;
+            const usable = m === 1 || (player.marchRel && myPieceCount > 0);
+            return h("button", {
+              key: m, onClick: () => setSpeed(m), disabled: !player.alive || (!usable && !on), "aria-pressed": on,
+              style: { ...dpadBtnStyle(false, on), width: "auto", flex: "1 1 0", height: 32, opacity: usable || on ? 1 : 0.45,
+                lineHeight: 1, fontSize: 15, fontWeight: 700, letterSpacing: 0.2 }
+            }, m + "x");
+          })
+        ),
+        h("div", { style: { display: "flex", gap: 4 } },
+          h("button", { onClick: () => rotate(-1), title: tr("自軍を左回転", "Rotate army left"), style: { ...dpadBtnStyle(), width: 71, height: 32, display: "flex", alignItems: "center", justifyContent: "center", gap: 4 } }, h(Icon, { name: "rotateCCW", size: 14 }), h("span", { style: { fontSize: 11 } }, tr("左", "Left"))),
+          h("button", { onClick: () => rotate(1), title: tr("自軍を右回転", "Rotate army right"), style: { ...dpadBtnStyle(), width: 71, height: 32, display: "flex", alignItems: "center", justifyContent: "center", gap: 4 } }, h("span", { style: { fontSize: 11 } }, tr("右", "Right")), h(Icon, { name: "rotateCW", size: 14 }))
+        ),
+        h("div", { style: { display: "grid", gridTemplateColumns: "46px 46px 46px", gridTemplateRows: "46px 46px 46px", gap: 4 } },
+          h("button", { onClick: () => setMarchDirection("frontLeft"), disabled: !player.alive, "aria-pressed": marching && lastRelRef.current === "frontLeft", style: dpadBtnStyle(false, marching && lastRelRef.current === "frontLeft") }, h(Icon, { name: "arrow", rotate: -45 })),
+          h("button", { onClick: () => setMarchDirection("front"), disabled: !player.alive, "aria-pressed": marching && lastRelRef.current === "front", style: dpadBtnStyle(false, marching && lastRelRef.current === "front") }, h(Icon, { name: "arrow", rotate: 0 })),
+          h("button", { onClick: () => setMarchDirection("frontRight"), disabled: !player.alive, "aria-pressed": marching && lastRelRef.current === "frontRight", style: dpadBtnStyle(false, marching && lastRelRef.current === "frontRight") }, h(Icon, { name: "arrow", rotate: 45 })),
+          h("button", { onClick: () => setMarchDirection("left"), disabled: !player.alive, "aria-pressed": marching && lastRelRef.current === "left", style: dpadBtnStyle(false, marching && lastRelRef.current === "left") }, h(Icon, { name: "arrow", rotate: -90 })),
+          h("button", { onClick: stopMarch, disabled: !player.alive, style: dpadBtnStyle(true) }, h(Icon, { name: "stop" })),
+          h("button", { onClick: () => setMarchDirection("right"), disabled: !player.alive, "aria-pressed": marching && lastRelRef.current === "right", style: dpadBtnStyle(false, marching && lastRelRef.current === "right") }, h(Icon, { name: "arrow", rotate: 90 })),
+          h("button", { onClick: () => setMarchDirection("backLeft"), disabled: !player.alive, "aria-pressed": marching && lastRelRef.current === "backLeft", style: dpadBtnStyle(false, marching && lastRelRef.current === "backLeft") }, h(Icon, { name: "arrow", rotate: 225 })),
+          h("button", { onClick: () => setMarchDirection("back"), disabled: !player.alive, "aria-pressed": marching && lastRelRef.current === "back", style: dpadBtnStyle(false, marching && lastRelRef.current === "back") }, h(Icon, { name: "arrow", rotate: 180 })),
+          h("button", { onClick: () => setMarchDirection("backRight"), disabled: !player.alive, "aria-pressed": marching && lastRelRef.current === "backRight", style: dpadBtnStyle(false, marching && lastRelRef.current === "backRight") }, h(Icon, { name: "arrow", rotate: 135 }))
+        )
+      )
+    ),
+    // ===== 下部バー =====
+    h("div", { style: { display: "flex", flexWrap: "nowrap", gap: 5, alignItems: "center", padding: "7px 8px", paddingBottom: "calc(7px + env(safe-area-inset-bottom))", background: C.panel, borderTop: `1px solid ${C.panelEdge}`, boxShadow: "inset 0 -1px 0 rgba(255,205,140,0.15), inset 0 3px 6px rgba(0,0,0,0.4)", minWidth: 0 } },
+      h("button", { onClick: () => rotateCameraStep(-1), title: tr("視点を左回転", "Rotate view left"), style: { ...dpadBtnStyle(), width: 34, height: 32, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 } }, h(Icon, { name: "rotateCCW", size: 14 })),
+      isPlay && h("button", { onClick: orientCameraToFront, title: tr("自軍の正面を上に", "Put my front up"), style: { ...dpadBtnStyle(), width: 34, height: 32, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 } }, h(Icon, { name: "arrow", size: 14 })),
+      h("button", { onClick: () => rotateCameraStep(1), title: tr("視点を右回転", "Rotate view right"), style: { ...dpadBtnStyle(), width: 34, height: 32, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 } }, h(Icon, { name: "rotateCW", size: 14 })),
+      h("button", { onClick: recenterCamera, title: isPlay ? tr("自軍に戻る", "Back to my army") : tr("注目軍へ戻る", "Back to focused army"), style: { ...dpadBtnStyle(), width: 34, height: 32, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 } }, h(Icon, { name: "target", size: 15 })),
+      started && h("span", { style: { display: "flex", flexDirection: "column", lineHeight: 1.25, marginLeft: 4, flexShrink: 1, minWidth: 0, overflow: "hidden", whiteSpace: "nowrap" } },
+        h("span", { style: { fontSize: 10, color: C.sub } }, tr("一手: ", "Move: "), h("span", { ref: cdRef, style: { color: cdRemain > 0 ? C.danger : "#8fce7a" } }, cdRemain > 0 ? `${cdRemain.toFixed(1)}s` : "OK")),
+        h("span", { style: { fontSize: 10, color: C.sub } }, tr("進軍: ", "March: "), h("span", { ref: marchRef }, `${marchRemain.toFixed(1)}s`))
+      ),
+      h("span", { style: { flex: 1, minWidth: 0 } }),
+      isPlay && started && h("button", { onClick: () => setDpadLeft((v) => !v), title: dpadLeft ? tr("十字キーを右へ", "Move pad to the right") : tr("十字キーを左へ", "Move pad to the left"), style: { width: 32, height: 30, padding: 0, borderRadius: 9, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.06)", color: C.sub, border: `1px solid ${C.panelEdge}` } }, h(Icon, { name: "swap", size: 15 }))
+    ),
+    // ===== タイトル画面 =====
+    !started && netPhase === null && h("div", { className: "ows-title ows-scroll ows-noscroll ows-fill", style: { background: `radial-gradient(ellipse 120% 90% at 50% 28%, rgba(0,0,0,0) 0%, rgba(0,0,0,0.5) 100%), ${WOOD_GRAIN}`, backgroundColor: WOOD_BASE, color: "#EAE4D0" } },
+      h("div", { className: "ows-title-inner" + (lang === "en" ? " is-en" : "") },
+        // 言語切替(右上)
+        h("div", { className: "ows-lang", role: "group", "aria-label": "Language" },
+          [["ja", "日本語"], ["en", "EN"]].map(([key, label]) => h("button", {
+            key, onClick: () => setLang(key), "aria-pressed": lang === key,
+            style: { fontFamily: key === "en" ? ENFONT : SERIF, fontSize: 11, lineHeight: 1, padding: "6px 11px", borderRadius: 999, border: "none", cursor: "pointer",
+              background: lang === key ? "#E3C27E" : "transparent", color: lang === key ? "#1a1408" : C.sub, fontWeight: lang === key ? 700 : 500 }
+          }, label))),
+        // ===== 題字: 「オープンワールド」を主役に =====
+        h("header", { className: "ows-hero" },
+          h("h1", { className: "ows-h1" }, lang === "en" ? "Open World Chess" : "オープンワールド将棋"),
+          h("div", { className: "ows-orn" },
+            h("span", { className: "ows-rule l" }),
+            h("span", { className: "ows-sub" }, tr("200軍バトルロワイヤル", "A 200-army battle royale")),
+            h("span", { className: "ows-rule r" })),
+          h("p", { className: "ows-tag" }, tr("最後の一軍になるまで、戦は終わらない", "The war ends only when one army remains"))
+        ),
+        // ===== ワールド選択 =====
+        h("div", { className: "ows-switch", role: "group", "aria-label": tr("ワールド", "World") },
+          [["shogi", tr("将棋", "Shogi")], ["chess", tr("チェス", "Chess")], ["mixed", tr("将棋×チェス", "Mixed")]].map(([key, label]) => h("button", {
+            key, onClick: () => setVariant(key), "aria-pressed": variant === key,
+            style: { flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: "11px 2px", borderRadius: 7, border: "none", cursor: "pointer",
+              background: variant === key ? "linear-gradient(180deg, rgba(227,194,126,0.26), rgba(227,194,126,0.12))" : "transparent",
+              boxShadow: variant === key ? "inset 0 0 0 1px rgba(240,212,138,0.55)" : "none",
+              color: variant === key ? "#F6E2A8" : C.sub, transition: "background 160ms ease, color 160ms ease",
+              fontFamily: lang === "en" ? ENFONT : SERIF, fontWeight: 700, fontSize: "clamp(13px, 3.9vw, 15px)", letterSpacing: 0, whiteSpace: "nowrap" }
+          }, label))
+        ),
+        // ===== 説明文(この中だけスクロール) =====
+        h("section", { className: "ows-rules", "aria-label": tr("遊び方", "How to play") },
+          h("div", { className: "ows-scroll ows-noscroll ows-rules-scroll" },
+            h("div", { style: { padding: "6px 2px 18px" } },
+              introRows.map(([label, body, warn], idx) => h("div", { key: label, style: { display: "flex", gap: 14, padding: "11px 0", borderTop: idx ? "1px solid rgba(176,140,79,0.22)" : "none" } },
+                h("span", { style: { fontFamily: lang === "en" ? ENFONT : SERIF, fontSize: 12.5, fontWeight: 700, color: C.gold, width: lang === "en" ? 58 : 66, flexShrink: 0, paddingTop: 1, whiteSpace: "nowrap" } }, label),
+                h("span", { style: { fontSize: 13, lineHeight: 1.75, color: "#E6DFCB", minWidth: 0 } },
+                  Array.isArray(body) ? body.map((line, k) => h("span", { key: k, style: { display: "block" } }, line)) : body,
+                  warn && h("span", { style: { display: "block", color: "#E9826F", marginTop: 3, fontSize: 12.5 } }, warn))
+              ))
+            )
+          )
+        ),
+        // ===== 操作ボタン =====
+        h("div", { className: "ows-actions" },
+          h("button", { className: "ows-primary", onClick: () => setShowNamePrompt(true), style: { width: "100%", height: 46, borderRadius: 8, border: "1px solid #F3DC9C", cursor: "pointer",
+              background: "linear-gradient(180deg, #F2D892 0%, #DDB56B 100%)", color: "#1d1407", boxShadow: "0 1px 0 rgba(255,245,210,0.6) inset, 0 6px 18px rgba(0,0,0,0.35)",
+              fontFamily: lang === "en" ? ENFONT : SERIF, fontWeight: 800, fontSize: 15, letterSpacing: lang === "en" ? 0.3 : "0.08em", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 } },
+            h(Icon, { name: "piece", size: 14 }), tm ? tr("将棋×チェスでAI対戦", "Play mixed vs AI") : tc ? tr("チェスでAI対戦", "Play chess vs AI") : tr("将棋でAI対戦", "Play shogi vs AI")),
+          h("div", { className: "ows-ghosts", style: { display: "flex", gap: 8 } },
+            h("button", { onClick: () => begin("watch"), style: ghostBtn(lang) }, h(Icon, { name: "eye", size: 14 }), tr("観戦する", "Watch")),
+            hasNet() && !tc && !tm && h("button", {
+              onClick: () => { setNetName(""); setNetMsg(""); setCodeInput(""); setNetPhase("nameEntry"); fetchRoomList(); },
+              style: ghostBtn(lang)
+            }, h(Icon, { name: "globe", size: 14 }), tr("ネット対戦", "Online"))
+          ),
+        ),
+        (tc || tm) && h("div", { className: "ows-note" }, tr("ネット対戦は今のところ将棋ワールドのみです。", "Online play is shogi only for now.")),
+        // ===== フッター(常に画面内に見える) =====
+        h("footer", { className: "ows-foot" },
+          h("div", { style: { fontFamily: ENFONT, fontStyle: "italic", fontSize: 12, letterSpacing: 0.5, color: "rgba(227,194,126,0.85)" } }, "Created by yoshi on 19 July 2026"),
+          h("div", { style: { display: "flex", gap: 16, justifyContent: "center", marginTop: 6, fontSize: 11 } },
+            h("a", { href: "https://openworldshogi.com/terms.html", target: "_blank", rel: "noopener", style: { color: C.sub, textDecoration: "none", borderBottom: "1px solid rgba(201,184,150,0.4)" } }, tr("利用規約", "Terms of Use")),
+            h("a", { href: "https://openworldshogi.com/privacy.html", target: "_blank", rel: "noopener", style: { color: C.sub, textDecoration: "none", borderBottom: "1px solid rgba(201,184,150,0.4)" } }, tr("プライバシーポリシー", "Privacy Policy"))
+          )
+        )
+      )
+    ),
+    
+// ===== ネット対戦: 名前入力・部屋選び =====
+    !started && netPhase === "nameEntry" && h(Overlay, null,
+      h("div", { style: { fontFamily: SERIF, fontSize: 20, marginBottom: 8 } }, tr("ネット対戦", "Online")),
+      h("div", { style: { fontSize: 11.5, color: C.sub, marginBottom: 16, lineHeight: 1.7 } }, tr("共有ワールドに即参加する。誰もいなければあなたが最初の一人になり、後から誰でも合流できる。", "Jump straight into a shared world. If nobody is there, you'll be the first, and anyone can join later.")),
+      netMsg && h("div", { style: { fontSize: 12, color: C.danger, marginBottom: 12 } }, netMsg),
+      h("input", { value: netName, onChange: (e) => setNetName(e.target.value), maxLength: NAME_MAX_LEN, placeholder: tr("あなたの名前(空欄可)", "Your name (optional)"), style: { width: "100%", fontSize: 15, padding: "9px 12px", borderRadius: 8, background: "#1c140a", color: C.text, border: `1px solid ${C.panelEdge}`, marginBottom: 14, boxSizing: "border-box" } }),
+      h("button", { onClick: () => joinOpenWorld(), style: { ...btnStyle(), width: "100%", fontSize: 15, padding: "11px", background: C.gold, color: "#1a1408", fontWeight: 700, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 } }, h(Icon, { name: "globe", size: 16 }), tr("クイックマッチで参加", "Quick match")),
+      h("div", { style: { fontSize: 10.5, color: C.sub, margin: "14px 0 10px", letterSpacing: 2 } }, tr("― または ―", "― or ―")),
+      h("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 } },
+        h("input", { value: codeInput, onChange: (e) => setCodeInput(e.target.value), maxLength: 5, autoCapitalize: "characters", autoCorrect: "off", autoComplete: "off", spellCheck: false, placeholder: tr("合言葉(3〜5文字)で入室", "Room code (3–5 characters)"), style: { flex: "1 1 140px", minWidth: 0, fontSize: 15, padding: "9px 12px", borderRadius: 8, background: "#1c140a", color: C.text, border: `1px solid ${C.panelEdge}`, boxSizing: "border-box", letterSpacing: 2, textTransform: "uppercase" } }),
+        h("button", { onClick: () => codeInput.trim().length >= 3 && joinOpenWorld(codeInput.trim()), disabled: codeInput.trim().length < 3, style: { ...btnStyle(), padding: "9px 16px", fontWeight: 700, flexShrink: 0, opacity: codeInput.trim().length < 3 ? 0.5 : 1 } }, tr("入室", "Join"))
+      ),
+      h("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 } },
+        h("input", { value: newRoomCode, onChange: (e) => setNewRoomCode(e.target.value.slice(0, 5)), maxLength: 5, autoCapitalize: "characters", autoCorrect: "off", autoComplete: "off", spellCheck: false, placeholder: tr("合言葉を決める(英数字3〜5文字)", "New room code (3–5 letters or digits)"), style: { flex: "1 1 140px", minWidth: 0, fontSize: 12, padding: "9px 12px", borderRadius: 8, background: "#1c140a", color: C.text, border: `1px dashed ${C.panelEdge}`, boxSizing: "border-box", letterSpacing: 0.5, textTransform: "uppercase" } }),
+        h("button", { onClick: () => newRoomCode.trim().length >= 3 && joinOpenWorld(newRoomCode.trim(), true), disabled: newRoomCode.trim().length < 3, style: { ...btnStyle(), padding: "9px 14px", fontWeight: 700, flexShrink: 0, fontSize: 12, opacity: newRoomCode.trim().length < 3 ? 0.5 : 1 } }, tr("➕ 作る", "➕ Create"))
+      ),
+      h("div", { style: { display: "flex", alignItems: "center", marginBottom: 8 } },
+        h("span", { style: { fontSize: 11, color: C.sub, flex: 1, textAlign: "left" } }, tr("現在開いている部屋", "Open rooms")),
+        h("button", { onClick: fetchRoomList, disabled: roomListLoading, style: { fontSize: 12, padding: "6px 12px", borderRadius: 8, color: C.gold, background: "rgba(201,169,106,0.12)", border: `1px solid ${C.gold}55`, opacity: roomListLoading ? 0.6 : 1, minWidth: 64, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 } }, h(Icon, { name: "rotateCW", size: 12, style: roomListLoading ? { animation: "ows-spin 0.7s linear infinite" } : null }), !roomListLoading && tr("更新", "Refresh"))
+      ),
+      h("div", { className: "ows-scroll", style: { maxHeight: 160, overflowY: "auto", border: `1px solid ${C.panelEdge}`, borderRadius: 8, marginBottom: 10 } },
+        roomList.length === 0
+          ? h("div", { style: { fontSize: 11, color: C.sub, padding: "12px" } }, roomListMsg || tr("部屋一覧を取得中…", "Loading rooms…"))
+          : roomList.map((r) => h("div", { key: r.code, style: { display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderBottom: `1px solid ${C.panelEdge}` } },
+              h("span", { style: { fontFamily: SERIF, fontSize: 13, color: C.gold, letterSpacing: 1 } }, r.code),
+              h("span", { style: { fontSize: 11, color: C.sub, flex: 1, textAlign: "left" } }, `${r.count}/${r.cap}軍`),
+              h("button", { onClick: () => joinOpenWorld(r.code), disabled: r.count >= r.cap, style: { ...btnStyle(), fontSize: 11, padding: "5px 12px", opacity: r.count >= r.cap ? 0.4 : 1 } }, r.count >= r.cap ? tr("満員", "Full") : tr("入室", "Join"))
+            ))
+      ),
+      h("button", { onClick: leaveOpenWorld, style: { ...btnStyle(), marginTop: 8, padding: "8px 20px" } }, tr("戻る", "Back"))
+    ),
+    !started && netPhase === "connecting" && h(Overlay, null,
+      h("div", { style: { fontFamily: SERIF, fontSize: 20, marginBottom: 20 } }, tr("接続しています…", "Connecting…")),
+      h("button", { onClick: leaveOpenWorld, style: { ...btnStyle(true), padding: "9px 22px" } }, tr("キャンセル", "Cancel"))
+    ),
+    // 敗北の知らせ: 画面全体は覆わず、下に半透明の小さな札として出す。
+    // 盤はそのまま動き続け、ドラッグや拡大縮小もできるので、どう討たれたのか・その後の動きを見られる。
+    started && W.mode === "openworld" && W.myDefeated && h(DefeatSheet, null,
+      h("div", { style: { fontFamily: SERIF, fontSize: 17, fontWeight: 700, color: "#F0D48A", marginBottom: 12 } }, tr("自軍の玉が討たれた", "Your king has fallen")),
+
+      h("div", { style: { display: "flex", gap: 8 } },
+        h("button", { style: { ...btnStyle(), flex: 1, background: C.gold, color: "#1a1408", fontWeight: 700, padding: "10px 12px" }, onClick: respawnMine }, tr("再参戦", "Rejoin")),
+        h("button", { style: { ...btnStyle(), flex: 1, padding: "10px 12px" }, onClick: () => { leaveOpenWorld(); backToTitle(); } }, tr("タイトルへ", "To title"))
+      )
+    ),
+    started && W.mode !== "openworld" && W.playerId !== null && W.myDefeated && !defeatAck && h(DefeatSheet, null,
+      h("div", { style: { fontFamily: SERIF, fontSize: 17, fontWeight: 700, color: "#F0D48A", marginBottom: 12 } },
+        tr(`自軍の${(player && player.kind === "chess") ? "キング" : ((player && player.kingKanji) || "玉")}が討たれた`, "Your king has fallen")),
+
+      h("div", { style: { display: "flex", gap: 8 } },
+        h("button", { style: { ...btnStyle(), flex: 1, background: C.gold, color: "#1a1408", fontWeight: 700, padding: "10px 12px" }, onClick: () => setDefeatAck(true) }, tr("観戦を続ける", "Keep watching")),
+        h("button", { style: { ...btnStyle(), flex: 1, padding: "10px 12px" }, onClick: backToTitle }, tr("タイトルへ戻る", "Back to title"))
+      )
+    ),
+    showNamePrompt && h(Overlay, null,
+      h("div", { style: { fontFamily: SERIF, fontSize: 20, marginBottom: 6 } }, tr("軍の名前を決めてください", "Name your army")),
+      h("div", { style: { fontSize: 12, color: C.gold, marginBottom: 8 } }, tm ? tr("将棋×チェスのワールドに参戦します", "You're joining the mixed world") : tc ? tr("チェスワールドに参戦します", "You're joining the chess world") : tr("将棋ワールドに参戦します", "You're joining the shogi world")),
+      h("div", { style: { fontSize: 11, color: C.sub, marginBottom: 12 } }, tr(`最大${NAME_MAX_LEN}文字。不適切な言葉は自動的に伏字になります。空欄ならランダムな名前になります。`, `Up to ${NAME_MAX_LEN} characters. Rude words are masked automatically. Leave it blank for a random name.`)),
+      tm && h("div", { role: "group", "aria-label": tr("自軍の種類", "Your army"), style: { display: "flex", gap: 0, padding: 3, borderRadius: 10, border: "1px solid rgba(176,140,79,0.6)", background: "rgba(0,0,0,0.38)", marginBottom: 14 } },
+        [["shogi", "☗", tr("将棋軍で戦う", "Lead a shogi army")], ["chess", "\u265A\uFE0E", tr("チェス軍で戦う", "Lead a chess army")]].map(([key, glyph, label]) => h("button", {
+          key, onClick: () => setMyKind(key), "aria-pressed": myKind === key,
+          style: { flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "9px 4px", borderRadius: 7, border: "none", cursor: "pointer",
+            background: myKind === key ? "linear-gradient(180deg, rgba(227,194,126,0.26), rgba(227,194,126,0.12))" : "transparent",
+            boxShadow: myKind === key ? "inset 0 0 0 1px rgba(240,212,138,0.55)" : "none", color: myKind === key ? "#F6E2A8" : C.sub,
+            fontFamily: lang === "en" ? ENFONT : SERIF, fontWeight: 700, fontSize: 13.5 }
+        }, h("span", { style: { fontFamily: CHESSFONT } }, glyph), label))),
+      h("input", { value: nameInput, onChange: (e) => setNameInput(e.target.value), maxLength: NAME_MAX_LEN, placeholder: tr("例: クリムゾンファング", "e.g. Crimson Fang"), style: { width: "100%", fontSize: 16, padding: "10px 12px", borderRadius: 8, background: "#1c140a", color: C.text, border: `1px solid ${C.panelEdge}`, marginBottom: 18, boxSizing: "border-box" } }),
+      h("div", { style: { display: "flex", gap: 12, justifyContent: "center" } },
+        h("button", { style: { ...btnStyle(), background: C.gold, color: "#1a1408", fontWeight: 700, padding: "10px 26px" }, onClick: confirmJoin }, tr("参戦!", "Join battle!")),
+        h("button", { style: { ...btnStyle(), padding: "10px 26px" }, onClick: () => { setShowNamePrompt(false); setNameInput(""); } }, tr("戻る", "Back"))
+      )
+    ),
+    // ===== 一時停止(✕ボタン) =====
+    confirmExit && h(Overlay, null,
+      paused
+        ? h(React.Fragment, null,
+            h("div", { style: { display: "flex", justifyContent: "center", marginBottom: 6, color: C.gold } }, h(Icon, { name: "pause", size: 34 })),
+            h("div", { style: { fontFamily: SERIF, fontSize: 26, fontWeight: 800, color: "#F0D48A", letterSpacing: 4, marginBottom: 4 } }, tr("一時停止", "Pause")),
+            h("div", { style: { fontSize: 11.5, color: C.sub, marginBottom: 16 } }, tr("時間も進軍も止まっています", "Time and marching are stopped"))
+          )
+        : h("div", { style: { fontFamily: SERIF, fontSize: 20, marginBottom: 14 } }, tr("メニュー", "Menu")),
+      h("div", { style: { display: "flex", flexDirection: "column", gap: 9, maxWidth: 360, margin: "0 auto" } },
+        paused && h("button", { style: { ...btnStyle(), padding: "12px 18px", fontSize: 15, fontWeight: 700, background: C.gold, color: "#1a1408", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }, onClick: closeMenu }, h(Icon, { name: "play", size: 14 }), tr("再開する", "Resume")),
+        W.mode !== "openworld" && isPlay && h("button", { style: { ...btnStyle(), padding: "11px 18px", fontSize: 14, textAlign: "left" }, onClick: switchToWatch },
+          tr("◉ 観戦に切り替える", "◉ Switch to watching"),
+          h("div", { style: { fontSize: 10.5, color: C.sub, marginTop: 3 } }, tr("自軍は盤上に残り、AIが指揮を引き継ぎます", "Your army stays on the board and the AI takes command"))),
+        W.mode !== "openworld" && !isPlay && h("button", { style: { ...btnStyle(), padding: "11px 18px", fontSize: 14, textAlign: "left" }, onClick: switchToPlay },
+          tr("⚔ 参戦する", "⚔ Join the battle"),
+          h("div", { style: { fontSize: 10.5, color: C.sub, marginTop: 3 } }, tr("新しい軍としてこの戦場に加わります", "Enter this battlefield as a new army"))),
+        h("button", { style: { ...btnStyle(true), padding: "11px 18px", fontSize: 14, textAlign: "left" }, onClick: backToTitle },
+          tr("✕ タイトルへ戻る", "✕ Back to title"),
+          h("div", { style: { fontSize: 10.5, color: C.sub, marginTop: 3 } }, tr("進行中の盤面は失われます", "The current game will be lost"))),
+        !paused && h("button", { style: { ...btnStyle(), padding: "10px 18px", fontSize: 13 }, onClick: closeMenu }, tr("キャンセル", "Cancel"))
+      )
+    ),
+    W.over && h(Overlay, null,
+      h("div", { style: { fontFamily: SERIF, fontSize: 32, fontWeight: 700, color: isPlay ? W.winner === 0 ? C.gold : C.danger : C.gold, marginBottom: 8 } }, isPlay ? W.winner === 0 ? tr("勝利", "Victory") : tr("敗北", "Defeat") : tr("決着", "Game over")),
+      h("div", { style: { fontSize: 13, color: C.sub, marginBottom: 20 } }, W.reason),
+      h("div", { style: { display: "flex", gap: 12, justifyContent: "center" } },
+        h("button", { onClick: () => { backToTitle(); bump(); }, style: { ...btnStyle(), fontSize: 15, padding: "10px 30px", background: C.gold, color: "#1a1408", fontWeight: 700 } }, tr("タイトルへ", "To title"))
+      )
+    )
+  );
+}
+function roundedPolyPath(ctx, pts, r) {
+  const n = pts.length;
+  const mid0 = [(pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2];
+  ctx.beginPath();
+  ctx.moveTo(mid0[0], mid0[1]);
+  for (let i = 0; i < n; i++) {
+    const cur = pts[i];
+    const next = pts[(i + 1) % n];
+    ctx.arcTo(cur[0], cur[1], next[0], next[1], r);
+  }
+  ctx.closePath();
+}
+// 盤の2×2マス分の画像。大きさごとに作って使い回す。
+//  chess: 灰色の市松+金属の縦筋
+//  mixed: 将棋盤の榧(かや)色を2段の濃さで市松にし、将棋盤の黒い罫線を引いたもの(将棋盤とチェス盤の組み合わせ)
+const BOARD_TILES = new Map();
+function boardTile(kind, pxS) {
+  const bucket = Math.max(4, Math.ceil(Math.pow(2, Math.ceil(Math.log2(pxS) * 8) / 8)));
+  const key = kind + "|" + bucket;
+  let t = BOARD_TILES.get(key);
+  if (t) return t;
+  if (BOARD_TILES.size > 16) BOARD_TILES.clear();
+  // 1枚の画像に入れるマス数(偶数)。画像が512画素前後になるようにし、貼る回数を減らす。
+  const n = Math.max(2, Math.min(16, 2 * Math.floor(512 / (bucket * 2))));
+  const c = document.createElement("canvas");
+  const W = bucket * n;
+  c.width = c.height = W;
+  const x = c.getContext("2d");
+  const light = kind === "mixed" ? C.mixLight : C.chessLight;
+  const dark = kind === "mixed" ? C.mixDark : C.chessDark;
+  x.fillStyle = light;
+  x.fillRect(0, 0, W, W);
+  x.fillStyle = dark;
+  for (let j = 0; j < n; j++) for (let i = (j + 1) & 1; i < n; i += 2) x.fillRect(i * bucket, j * bucket, bucket, bucket);
+  brushPattern(x); // 筋の元画像を用意
+  const b2 = bucket * 2;
+  if (kind === "mixed") {
+    // 木目は横向きに、少し控えめに
+    x.save();
+    x.globalAlpha = 0.55;
+    for (let j = 0; j < n; j += 2) for (let i = 0; i < n; i += 2) {
+      x.save();
+      x.translate(i * bucket + b2, j * bucket);
+      x.rotate(Math.PI / 2);
+      x.drawImage(brushTileSrc, 0, 0, b2, b2);
+      x.restore();
+    }
+    x.restore();
+    if (bucket >= 6) {
+      // 将棋盤のような罫線(マスの境目)
+      x.strokeStyle = "rgba(60,40,18,0.42)";
+      x.lineWidth = Math.max(1, Math.round(bucket / 28));
+      const o = x.lineWidth / 2;
+      x.beginPath();
+      for (let k = 0; k < n; k++) {
+        x.moveTo(k * bucket + o, 0); x.lineTo(k * bucket + o, W);
+        x.moveTo(0, k * bucket + o); x.lineTo(W, k * bucket + o);
+      }
+      x.stroke();
+    }
+  } else {
+    for (let j = 0; j < n; j += 2) for (let i = 0; i < n; i += 2) x.drawImage(brushTileSrc, i * bucket, j * bucket, b2, b2);
+    if (bucket >= 18) {
+      x.strokeStyle = "rgba(0,0,0,0.10)";
+      x.lineWidth = 1;
+      x.beginPath();
+      for (let k = 0; k < n; k++) {
+        x.moveTo(k * bucket + 0.5, 0); x.lineTo(k * bucket + 0.5, W);
+        x.moveTo(0, k * bucket + 0.5); x.lineTo(W, k * bucket + 0.5);
+      }
+      x.stroke();
+    }
+  }
+  t = { canvas: c, bucket, n };
+  BOARD_TILES.set(key, t);
+  return t;
+}
+// ===== 駒の画像キャッシュ =====
+// 大きさは約9%刻みに切り上げて作り、少し縮小して貼る(ズーム中に作り直し続けないため)。
+const SPRITE_CACHE = new Map();
+const SPRITE_MAX = 2400;
+if (typeof document !== "undefined" && document.fonts) {
+  // 駒の字のフォントが後から届いたら作り直す
+  const resetSprites = () => SPRITE_CACHE.clear();
+  try { document.fonts.addEventListener("loadingdone", resetSprites); document.fonts.ready.then(resetSprites); } catch (e) {}
+}
+function pieceSprite(p, army, col, chessStyle, pxS, playerId, shadowOn) {
+  // 大きさは約9%刻みで「必要な大きさ以上」に切り上げて作る(拡大して貼るとぼやけるため)
+  const bucket = Math.max(6, Math.ceil(Math.pow(2, Math.ceil(Math.log2(pxS) * 8) / 8)));
+  const isLoot = !army.alive;
+  const withText = pxS >= 11;
+  // チェスの駒の色: 自軍も含めて、軍ごとに生まれたときに白か黒かが決まる(chessSide)。
+  const lightPiece = !isLoot && (army.chessSide ? army.chessSide === "white" : army.id === playerId);
+  const key = chessStyle
+    ? `c|${p.t}|${lightPiece ? 1 : 0}|${isLoot ? "#8d8d8a" : col.chip}|${isLoot ? 1 : 0}|${bucket}|${shadowOn ? 1 : 0}`
+    : `s|${kanjiOf(p, playerId)}|${p.promoted ? 1 : 0}|${col.fill}|${col.edge}|${p.promoted ? col.prom : col.text}|${bucket}|${withText ? 1 : 0}|${shadowOn ? 1 : 0}`;
+  let sp = SPRITE_CACHE.get(key);
+  if (sp) return sp;
+  if (SPRITE_CACHE.size >= SPRITE_MAX) SPRITE_CACHE.clear();
+  const size = Math.ceil(bucket * 1.3) + 2;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const x = c.getContext("2d");
+  const half = size / 2;
+  x.translate(half, half);
+  if (chessStyle) {
+    if (shadowOn) {
+      x.fillStyle = "rgba(0,0,0,0.22)";
+      x.beginPath();
+      x.ellipse(bucket * 0.03, bucket * 0.44, bucket * 0.36, bucket * 0.07, 0, 0, 7);
+      x.fill();
+    }
+    const k = bucket / 100 * 1.14;
+    x.scale(k, k);
+    x.translate(-50, -50);
+    if (isLoot) x.globalAlpha = 0.55;
+    drawChessPiece(x, p.t, lightPiece, isLoot ? "#8d8d8a" : col.chip, makeChessGrads(x), bucket >= 9);
+  } else {
+    const path = makeKomaPath(bucket);
+    if (shadowOn) {
+      x.save();
+      x.translate(0, Math.max(1, bucket * 0.05));
+      x.fillStyle = "rgba(20,12,4,0.35)";
+      x.fill(path);
+      x.restore();
+    }
+    x.fillStyle = col.fill;
+    x.fill(path);
+    x.lineWidth = Math.max(1, bucket * 0.07);
+    x.strokeStyle = col.edge;
+    x.stroke(path);
+    if (withText) {
+      x.font = `${Math.floor(bucket * 0.62)}px ${KOMAFONT}`;
+      x.textAlign = "center";
+      x.textBaseline = "middle";
+      x.fillStyle = p.promoted ? col.prom : col.text;
+      x.fillText(kanjiOf(p, playerId), 0, bucket * 0.06);
+    }
+  }
+  sp = { canvas: c, size, half, bucket };
+  SPRITE_CACHE.set(key, sp);
+  return sp;
+}
+// 駒の形(角を丸めた五角形)。倍率Sが同じなら全駒共通なので、描画のたびに作り直さず使い回す。
+function makeKomaPath(S) {
+  const w = S * 0.86, h = S * 0.92, r = Math.max(1, S * 0.05);
+  const pts = [
+    [0, -h * 0.52],
+    [w * 0.44, -h * 0.16],
+    [w * 0.37, h * 0.48],
+    [-w * 0.37, h * 0.48],
+    [-w * 0.44, -h * 0.16]
+  ];
+  const n = pts.length;
+  const path = new Path2D();
+  path.moveTo((pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2);
+  for (let i = 0; i < n; i++) {
+    const cur = pts[i], next = pts[(i + 1) % n];
+    path.arcTo(cur[0], cur[1], next[0], next[1], r);
+  }
+  path.closePath();
+  return path;
+}
+function Icon({ name, size, rotate, style }) {
+  size = size || 18;
+  const wrapStyle = Object.assign({ display: "block", flexShrink: 0 }, rotate ? { transform: `rotate(${rotate}deg)` } : null, style || {});
+  const common = { width: size, height: size, viewBox: "0 0 24 24", style: wrapStyle };
+  const h = React.createElement;
+  if (name === "arrow") return h("svg", common, h("path", { d: "M12 3 L20 19 H4 Z", fill: "currentColor" }));
+  if (name === "rotateCW") return h("svg", common, h("path", { d: "M12 5V2L7 6l5 4V7c2.76 0 5 2.24 5 5 0 .84-.21 1.64-.58 2.33l1.47 1.47A6.96 6.96 0 0019 12c0-3.87-3.13-7-7-7zm-5 7c0-.84.21-1.64.58-2.33L6.11 8.2A6.96 6.96 0 005 12c0 3.87 3.13 7 7 7v3l5-4-5-4v3c-2.76 0-5-2.24-5-5z", fill: "currentColor" }));
+  if (name === "rotateCCW") {
+    const s2 = Object.assign({}, common.style, { transform: `${common.style.transform || ""} scaleX(-1)`.trim() });
+    return h("svg", { ...common, style: s2 }, h("path", { d: "M12 5V2L7 6l5 4V7c2.76 0 5 2.24 5 5 0 .84-.21 1.64-.58 2.33l1.47 1.47A6.96 6.96 0 0019 12c0-3.87-3.13-7-7-7zm-5 7c0-.84.21-1.64.58-2.33L6.11 8.2A6.96 6.96 0 005 12c0 3.87 3.13 7 7 7v3l5-4-5-4v3c-2.76 0-5-2.24-5-5z", fill: "currentColor" }));
+  }
+  if (name === "stop") return h("svg", common, h("rect", { x: 6, y: 6, width: 12, height: 12, rx: 2, fill: "currentColor" }));
+  if (name === "pause") return h("svg", common, h("rect", { x: 6, y: 5, width: 4, height: 14, rx: 1, fill: "currentColor" }), h("rect", { x: 14, y: 5, width: 4, height: 14, rx: 1, fill: "currentColor" }));
+  if (name === "play") return h("svg", common, h("path", { d: "M7 4l13 8-13 8z", fill: "currentColor" }));
+  if (name === "target") return h("svg", common, h("circle", { cx: 12, cy: 12, r: 8, fill: "none", stroke: "currentColor", strokeWidth: 1.6 }), h("circle", { cx: 12, cy: 12, r: 3, fill: "currentColor" }));
+  if (name === "piece") return h("svg", common, h("polygon", { points: "12,1.6 19.04,8.8 17.92,21.6 6.08,21.6 4.96,8.8", fill: "currentColor" }));
+  if (name === "eye") return h("svg", common, h("path", { d: "M2 12 C5 6 19 6 22 12 C19 18 5 18 2 12 Z", fill: "none", stroke: "currentColor", strokeWidth: 1.8 }), h("circle", { cx: 12, cy: 12, r: 3.2, fill: "currentColor" }));
+  if (name === "swap") return h("svg", common, h("path", { d: "M4 8h13l-3.5-3.5M20 16H7l3.5 3.5", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" }));
+  if (name === "globe") return h("svg", common, h("circle", { cx: 12, cy: 12, r: 9, fill: "none", stroke: "currentColor", strokeWidth: 1.6 }), h("ellipse", { cx: 12, cy: 12, rx: 4, ry: 9, fill: "none", stroke: "currentColor", strokeWidth: 1.4 }), h("line", { x1: 3, y1: 12, x2: 21, y2: 12, stroke: "currentColor", strokeWidth: 1.4 }));
+  return null;
+}
+function ghostBtn(lang) {
+  return { flex: "1 1 0", minWidth: 0, height: 40, borderRadius: 8, cursor: "pointer", border: "1px solid rgba(201,169,106,0.55)", background: "rgba(0,0,0,0.3)", color: "#EAD9AE",
+    fontFamily: lang === "en" ? ENFONT : SERIF, fontWeight: 700, fontSize: 13.5, display: "flex", alignItems: "center", justifyContent: "center", gap: 7 };
+}
+function btnStyle(danger) {
+  return { fontSize: 13, padding: "8px 12px", borderRadius: 8, background: danger ? "#3d2416" : "#3a2a15", color: danger ? "#F0B8A2" : "#EAE0C4", border: "1px solid #8B6F3E", whiteSpace: "nowrap", flexShrink: 0 };
+}
+// active: いま進軍している向きのボタン(緑に光らせる)
+function dpadBtnStyle(stop, active) {
+  if (active) return {
+    width: 46, height: 46, borderRadius: 10, fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center",
+    background: "rgba(120,190,100,0.55)", color: "#E9FFE0", border: "1px solid #A8E096",
+    boxShadow: "0 0 0 1px rgba(168,224,150,0.35), 0 0 14px rgba(140,220,120,0.55), 0 2px 6px rgba(0,0,0,0.3)"
+  };
+  return {
+    width: 46,
+    height: 46,
+    borderRadius: 10,
+    fontSize: 18,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background: stop ? "rgba(74,45,31,0.62)" : "rgba(58,42,22,0.55)",
+    color: stop ? "#F0B8A2" : "#EAE0C4",
+    border: `1px solid ${stop ? "rgba(168,88,61,0.7)" : "rgba(139,111,62,0.7)"}`,
+    boxShadow: "0 2px 6px rgba(0,0,0,0.3)"
+  };
+}
+function DefeatSheet({ children }) {
+  return React.createElement("div", { style: { position: "fixed", left: 0, right: 0, bottom: "calc(env(safe-area-inset-bottom, 0px) + 66px)", zIndex: 40, display: "flex", justifyContent: "center", padding: "0 12px", pointerEvents: "none" } },
+    React.createElement("div", { role: "dialog", style: { pointerEvents: "auto", width: "100%", maxWidth: 420, boxSizing: "border-box", padding: "14px 14px 12px", borderRadius: 14, textAlign: "center",
+      background: "rgba(18,10,6,0.78)", border: "1px solid rgba(176,140,79,0.55)", boxShadow: "0 10px 30px rgba(0,0,0,0.45)", color: "#EAE4D0" } }, children));
+}
+function Overlay({ children }) {
+  return React.createElement("div", { className: "ows-fill", style: { position: "fixed", inset: 0, background: `radial-gradient(ellipse 120% 90% at 50% 28%, rgba(0,0,0,0) 0%, rgba(0,0,0,0.5) 100%), ${WOOD_GRAIN}`, backgroundColor: WOOD_BASE, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 40 } },
+    React.createElement("div", { className: "ows-scroll ows-noscroll", style: { marginTop: "var(--ows-top)", padding: "clamp(12px,2vw,32px) clamp(14px,2.5vw,40px)", maxWidth: "880px", width: "92vw", maxHeight: "94vh", overflowY: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-y", overscrollBehavior: "contain", textAlign: "center", color: "#EAE4D0" } }, children));
+}
+class OwsErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    console.error("OWS render crash", error, info);
+  }
+  render() {
+    if (this.state.error) {
+      return React.createElement("div", { style: { height: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#10140F", color: "#EAE4D0", fontFamily: "system-ui, sans-serif", padding: 24, textAlign: "center" } },
+        React.createElement("div", { style: { fontSize: 18, fontWeight: 700, marginBottom: 10 } }, "描画エラーが発生しました"),
+        React.createElement("div", { style: { fontSize: 12, color: "#9AA38E", marginBottom: 18, maxWidth: 400, wordBreak: "break-all", fontFamily: "ui-monospace, monospace" } }, String(this.state.error && this.state.error.message || this.state.error)),
+        React.createElement("button", { onClick: () => window.location.reload(), style: { fontSize: 14, padding: "10px 22px", borderRadius: 8, background: "#C9A96A", color: "#1a1408", border: "none", fontWeight: 700 } }, "再読み込み")
+      );
+    }
+    return this.props.children;
+  }
+}
+const rootEl = document.getElementById("root");
+ReactDOM.createRoot(rootEl).render(React.createElement(OwsErrorBoundary, null, React.createElement(OpenWorldShogi, null)));
+
+</script>
+</body>
+</html>

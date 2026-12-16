@@ -1,0 +1,6 @@
+/* ゲームで使う字体（tools/sync_web.py が作る。手で直さない）。どれも SIL Open Font License（同じフォルダの OFL-*.txt） */
+@font-face { font-family: "Shippori Mincho B1"; font-style: normal; font-weight: 500; font-display: swap; src: url("ShipporiMinchoB1-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Shippori Mincho B1"; font-style: normal; font-weight: 700; font-display: swap; src: url("ShipporiMinchoB1-Bold.woff2") format("woff2"); }
+@font-face { font-family: "Shippori Mincho B1"; font-style: normal; font-weight: 800; font-display: swap; src: url("ShipporiMinchoB1-ExtraBold.woff2") format("woff2"); }
+@font-face { font-family: "Playfair Display"; font-style: normal; font-weight: 500 700; font-display: swap; src: url("PlayfairDisplay.woff2") format("woff2"); }
+@font-face { font-family: "Yuji Syuku"; font-style: normal; font-weight: 400; font-display: swap; src: url("YujiSyuku-Regular.woff2") format("woff2"); }

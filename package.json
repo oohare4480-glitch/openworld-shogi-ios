@@ -1,0 +1,12 @@
+{
+  "name": "openworld-shogi-ios",
+  "private": true,
+  "description": "オープンワールド将棋（iPhone アプリ）。www/ のゲームを Capacitor で iPhone アプリに包む",
+  "dependencies": {
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}
