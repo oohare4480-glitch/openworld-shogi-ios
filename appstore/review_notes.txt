@@ -1,0 +1,12 @@
+Open World Chess (Japanese name: オープンワールド将棋) is a strategy board game: a battle royale where up to 200 armies of shogi or chess pieces fight at the same time on a 480×480 board.
+
+How to try it (no account or login needed):
+1. Choose the rules at the top: Shogi, Chess or Mixed. The language can be switched with the 日本語 / EN buttons.
+2. Tap "Play shogi vs AI" (or "Watch"). Enter an army name or leave it blank, then tap "Join battle!".
+3. Drag to move the view, pinch to zoom, and tap your pieces to move them. The arrow pad makes your whole army march. Tap ✕ at the top right to pause.
+
+All game files, fonts and scripts are bundled in the app. Playing against AI and watching work fully offline.
+"Online" connects to the developer's own game server (WebSocket, wss://ows-server-zibw.onrender.com) to play in a shared world with up to 60 armies. It needs no account; a player may enter an optional army name of up to 10 characters, which the server filters for inappropriate words. There is no chat.
+No ads, no in-app purchases, no tracking, no analytics. The "Terms of Use" and "Privacy Policy" links open the developer's website (https://openworldshogi.com/) in Safari.
+
+日本語：将棋・チェスの駒の軍が最大200、同時に戦う戦略ボードゲームです。アカウントは不要です。AI対戦と観戦は通信なしで動きます。ネット対戦は作者のゲームサーバーにつなぎます（名前は任意・10文字まで・不適切な語はサーバーで伏せ字。チャットはありません）。
