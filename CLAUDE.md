@@ -69,8 +69,14 @@ App Store Connect の「アプリの記録」は API では作れないので、
   スクショ（iPhone 6.9インチと iPad 13インチを4枚ずつ、日本語と英語）は `asc.py` で入れた
 - 「App のプライバシー」は「データの収集なし」で保存した（**まだ公開していない**。公開は本人の了承を得てから）
 - GitHub の Mac: 2026-12-16 は Apple のチップの Mac（macos-26）が混んでいて、#1・#2 とも15分待っても始まらずに
-  打ち切られた（「The job was not acquired by Runner of type hosted even after multiple attempts」）。#3 から `--intel`
-- まだのこと: ビルドを版に付ける（`--build`）、審査の連絡先（`--review`。電話番号は本人に聞く）、プライバシーの公開、審査への提出
+  打ち切られた（「The job was not acquired by Runner of type hosted even after multiple attempts」）。
+  #3 は `--intel`（macos-26-intel、Xcode 26.6）ですぐに始まり、5分で署名して上げられた（ビルド 3。署名は Apple Distribution、
+  get-task-allow は false）。Apple から「2027年4月からは iOS 27 の SDK（Xcode 27）で作ったものしか上げられない」と注意が出ている
+- TestFlight: 内部テストのグループ「自分のテスト」（すべてのビルドを自動で配る）を作り、アカウントの持ち主を入れた（`ios.py --testflight`）。
+  ビルド 3 は「テスト中」で、Apple から本人の Apple ID に招待のメールが出た（テスターの状態は INVITED）
+- ビルド 3 は版 1.0.0 に付けた（`asc.py --build 3`）
+- まだのこと（どちらも本人の了承が要る）: 審査の連絡先（`--review --from-other-apps` でアルゴリズムチェッカーと同じ連絡先を写すか、
+  `--review <電話番号>`）、「App のプライバシー」の公開（ブラウザの「公開」ボタン）。そのあと `--check` → `--submit`
 
 ### 決めたこと（本人に確かめたいこと）
 
