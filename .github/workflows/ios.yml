@@ -14,6 +14,11 @@ on:
         type: choice
         options: [convert, upload]
         default: convert
+      runner:
+        description: "使う Mac。macos-26＝Apple のチップ（ふだん） / macos-26-intel＝Intel（Apple のチップの Mac が混んでいて始まらないとき。Xcode は同じ 26）"
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 
 # このリポジトリの中身を読むだけ（書き込みはしない）
 permissions:
@@ -21,7 +26,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    # 2026-12-16 に、Apple のチップの Mac が混んでいて、15分待っても始まらずに2回とも打ち切られた
+    # （「The job was not acquired by Runner of type hosted even after multiple attempts」）。そのときは Intel の Mac を選ぶ
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     # 普通は10分ほどで終わる。止まったまま動かなくなっても、30分で打ち切る（無料の枠を使い切らないように）
     timeout-minutes: 30
     # 日本語の文字を正しく扱うため、文字の設定を UTF-8 にする

@@ -6,6 +6,7 @@
 #        ipad_ja_1〜4.png・ipad_en_1〜4.png（13インチ 2048×2732）
 #   python tools/make_shots.py --raw    … 画面を撮るところだけ（build/appstore-shots/raw/）
 #   python tools/make_shots.py --frame  … 撮ってある画面に、見出しを付けるところだけ
+#   python tools/make_shots.py --slides 1,3  … 1枚目と3枚目だけ撮り直す（見出しは全部付け直す）
 #
 # ゲームは外につながないようにして開く（ネット対戦には入らない）。AI の動きは Math.random で決まるので、
 # 毎回同じ絵になるよう、決まった数から乱数を作る（SEED）。
@@ -62,15 +63,54 @@ def click(pg, text):
 
 
 def zoom_out(pg, steps):
-    cv = pg.locator("canvas").first.bounding_box()
-    pg.mouse.move(cv["x"] + cv["width"] / 2, cv["y"] + cv["height"] / 2)
+    """盤を引いて見る。ゲームは、ホイールがマウスのものか、タッチパッドのもの（こちらは移動になる）かを
+    動きの量で見分けていて、画面の細かさ（3倍など）によっては移動と受け取られてしまう。
+    そこで、行単位のホイール（いつもマウスの扱いになる）を、盤の真ん中に直接送る。1回で 1.12 の3乗だけ引く"""
     for _ in range(steps):
-        pg.mouse.wheel(0, 300)
+        pg.evaluate("""() => {
+          const c = [...document.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+          const r = c.getBoundingClientRect();
+          c.dispatchEvent(new WheelEvent("wheel", { deltaY: 9, deltaMode: 1, clientX: r.x + r.width / 2,
+                                                     clientY: r.y + r.height / 2, bubbles: true, cancelable: true }));
+        }""")
         pg.wait_for_timeout(150)
     pg.wait_for_timeout(800)
 
 
-def scene(pg, name, lang):
+# 盤の絵（いちばん大きい canvas）の端に、盤の外（黒いところ）が何ピクセル映っているかを、上下左右それぞれ数える
+EDGE_JS = """() => {
+  const c = [...document.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  const r = c.getBoundingClientRect();
+  const W = c.width, H = c.height;
+  const d = c.getContext("2d").getImageData(0, 0, W, H).data;
+  const dark = (x, y) => { const i = (y * W + x) * 4; return d[i] + d[i + 1] + d[i + 2] < 150; };
+  const row = (y) => { let n = 0, k = 0; for (let x = 0; x < W; x += 4, k++) if (dark(x, y)) n++; return n / k; };
+  const col = (x) => { let n = 0, k = 0; for (let y = 0; y < H; y += 4, k++) if (dark(x, y)) n++; return n / k; };
+  const run = (len, f, rev) => { let k = 0; for (let i = 0; i < len; i++) { if (f(rev ? len - 1 - i : i) < 0.9) break; k++; } return k; };
+  const s = W / r.width;
+  return { top: run(H, row, false) / s, bottom: run(H, row, true) / s, left: run(W, col, false) / s, right: run(W, col, true) / s,
+           x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}"""
+
+
+def pan_off_edge(pg):
+    """観戦の絵に盤の外（黒いところ）が映っていたら、その分だけ盤を引きずって、盤の中だけが映るようにする"""
+    for _ in range(3):
+        e = pg.evaluate(EDGE_JS)
+        # 上に盤の外が映っていたら、見えるところを下へ動かす（左なら右へ）
+        dx = ((e["left"] + 24) if e["left"] > 0 else 0) - ((e["right"] + 24) if e["right"] > 0 else 0)
+        dy = ((e["top"] + 24) if e["top"] > 0 else 0) - ((e["bottom"] + 24) if e["bottom"] > 0 else 0)
+        if not dx and not dy:
+            return
+        # 盤を (−dx, −dy) の向きに引きずると、見えるところが (dx, dy) の向きに動く
+        pg.mouse.move(e["x"], e["y"])
+        pg.mouse.down()
+        pg.mouse.move(e["x"] - dx, e["y"] - dy, steps=12)
+        pg.mouse.up()
+        pg.wait_for_timeout(600)
+
+
+def scene(pg, name, lang, dev):
     ja = lang == "ja"
     if name == "title":
         pg.wait_for_timeout(500)
@@ -78,7 +118,8 @@ def scene(pg, name, lang):
     if name == "battle":
         click(pg, "観戦する" if ja else "Watch")
         pg.wait_for_timeout(15000)
-        zoom_out(pg, 4)
+        zoom_out(pg, 6 if dev == "iphone" else 5)  # たくさんの軍の陣地が見えるところまで引く
+        pan_off_edge(pg)
         return
     if name in ("army", "mixed"):
         if name == "mixed":
@@ -98,13 +139,11 @@ def scene(pg, name, lang):
         pg.wait_for_timeout(500)
         pad.locator("button", has_text="4x").click(timeout=5000)
         pg.wait_for_timeout(9000 if name == "army" else 12000)
-        if name == "mixed":
-            zoom_out(pg, 2)
         return
     raise SystemExit("知らない場面: " + name)
 
 
-def capture(seed):
+def capture(seed, only=None):
     from playwright.sync_api import sync_playwright
     os.makedirs(RAW, exist_ok=True)
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=WWW))
@@ -115,6 +154,8 @@ def capture(seed):
         for dev, d in DEVICES.items():
             for lang in ("ja", "en"):
                 for i, sl in enumerate(SLIDES, 1):
+                    if only and i not in only:
+                        continue
                     ctx = b.new_context(viewport={"width": d["view"][0], "height": d["view"][1]}, device_scale_factor=d["scale"],
                                         is_mobile=True, has_touch=True, locale="ja-JP" if lang == "ja" else "en-US")
                     ctx.add_init_script(SEED % (seed + i))
@@ -129,7 +170,7 @@ def capture(seed):
                     want = "日本語" if lang == "ja" else "EN"
                     click(pg, want)
                     pg.wait_for_timeout(300)
-                    scene(pg, sl["scene"], lang)
+                    scene(pg, sl["scene"], lang, dev)
                     path = os.path.join(RAW, f"{dev}_{lang}_{i}.png")
                     pg.screenshot(path=path)
                     if errors:
@@ -173,7 +214,7 @@ def background(size):
 def gold_text(canvas, xy_center_top, text, fnt):
     """ゲームのタイトルと同じ、金色のグラデーションの字（影つき）を真ん中そろえで描く"""
     tmp = ImageDraw.Draw(Image.new("L", (1, 1)))
-    l, t, r, b = tmp.textbbox((0, 0), text, font=fnt)
+    l, t, r, b = (int(round(v)) for v in tmp.textbbox((0, 0), text, font=fnt))
     tw, th = r - l, b - t
     x = int(xy_center_top[0] - tw / 2) - l
     y = int(xy_center_top[1]) - t
@@ -186,10 +227,10 @@ def gold_text(canvas, xy_center_top, text, fnt):
     stops = [(0, (255, 243, 204)), (0.36, (242, 214, 142)), (0.72, (201, 159, 87)), (1, (139, 104, 49))]
     grad = Image.new("RGB", (1, th + 2))
     for yy in range(th + 2):
-        t = yy / (th + 1)
+        f = yy / (th + 1)
         for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
-            if t0 <= t <= t1:
-                u = (t - t0) / (t1 - t0)
+            if t0 <= f <= t1:
+                u = (f - t0) / (t1 - t0)
                 grad.putpixel((0, yy), tuple(int(a + (b2 - a) * u) for a, b2 in zip(c0, c1)))
                 break
     layer = Image.new("RGB", canvas.size, (0, 0, 0))
@@ -200,7 +241,7 @@ def gold_text(canvas, xy_center_top, text, fnt):
 
 def plain_text(canvas, xy_center_top, text, fnt, color):
     d = ImageDraw.Draw(canvas)
-    l, t, r, b = d.textbbox((0, 0), text, font=fnt)
+    l, t, r, b = (int(round(v)) for v in d.textbbox((0, 0), text, font=fnt))
     x = int(xy_center_top[0] - (r - l) / 2) - l
     sh = Image.new("L", canvas.size, 0)
     ImageDraw.Draw(sh).text((x, int(xy_center_top[1]) - t), text, font=fnt, fill=255)
@@ -266,8 +307,9 @@ def main():
             sys.exit(f"字体がありません: {f}（先に python tools/sync_web.py を動かすと取ってきます）")
     args = sys.argv[1:]
     seed = int(args[args.index("--seed") + 1]) if "--seed" in args else 20261217
+    only = {int(v) for v in args[args.index("--slides") + 1].split(",")} if "--slides" in args else None
     if "--frame" not in args:
-        capture(seed)
+        capture(seed, only)
     if "--raw" not in args:
         frame()
 

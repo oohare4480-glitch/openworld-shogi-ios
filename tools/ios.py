@@ -7,6 +7,7 @@
 #                                               GitHub の Secrets に入れる（最初の1回だけ）
 #   python tools/ios.py --run                … GitHub の Mac で、作れるかだけ試す（convert。Apple の鍵は使わない）
 #   python tools/ios.py --run upload         … 署名して App Store Connect に上げる
+#   python tools/ios.py --run upload --intel … 同じことを Intel の Mac で（Apple のチップの Mac が混んでいて始まらないとき）
 #   python tools/ios.py --status [--wait]    … 最近の実行の結果（--wait は終わるまで待つ）
 #   python tools/ios.py --logs               … いちばん新しい実行の記録を build/ios-logs/ に取ってくる
 #   python tools/ios.py --builds             … App Store Connect に届いたビルド
@@ -261,7 +262,7 @@ def current_branch():
     return subprocess.run(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True).stdout.strip()
 
 
-def run(mode, ref):
+def run(mode, ref, runner="macos-26"):
     try:
         _, raw, _ = gh("GET", f"git/ref/heads/{ref}")
     except Err:
@@ -271,8 +272,8 @@ def run(mode, ref):
     if local and local != remote:
         print(f"注意: GitHub の {ref} は手元と違います（GitHub にあるほうで作ります。手元の変更は git push してから）")
     before = max([r["run_number"] for r in runs(5)] or [0])
-    gh("POST", f"actions/workflows/{WORKFLOW}/dispatches", {"ref": ref, "inputs": {"mode": mode}})
-    print(f"GitHub の Mac で「{mode}」を頼みました（{ref}）。10分ほどかかります", flush=True)
+    gh("POST", f"actions/workflows/{WORKFLOW}/dispatches", {"ref": ref, "inputs": {"mode": mode, "runner": runner}})
+    print(f"GitHub の Mac（{runner}）で「{mode}」を頼みました（{ref}）。10分ほどかかります", flush=True)
     for _ in range(30):  # 実行が一覧に出るまで少し待つ
         time.sleep(2)
         new = [r for r in runs(5) if r["run_number"] > before]
@@ -332,7 +333,8 @@ def main():
         elif "--run" in args:
             i = args.index("--run")
             mode = args[i + 1] if i + 1 < len(args) and args[i + 1] in ("convert", "upload") else "convert"
-            run(mode, current_branch() or "main")
+            # --intel … Apple のチップの Mac が混んでいて始まらないときに、Intel の Mac で作る
+            run(mode, current_branch() or "main", "macos-26-intel" if "--intel" in args else "macos-26")
         elif "--status" in args:
             status("--wait" in args)
         elif "--logs" in args:
