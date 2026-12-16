@@ -7,6 +7,8 @@
 #   python tools/asc.py --build 3          … 審査に出す版に、そのビルドを付ける
 #   python tools/asc.py --review 電話番号  … 審査担当への連絡先とメモを入れる（電話番号は Apple にだけ見える。どこにも書き残さない）
 #   python tools/asc.py --review           … 番号なしなら、前の版の連絡先を引き継いで、メモだけ新しくする
+#   python tools/asc.py --review --from-other-apps … 同じチームのほかのアプリ（アルゴリズムチェッカーなど）に入っている
+#                                       連絡先を写す（本人が「同じ番号でいい」と言ったときだけ。番号は画面にも出さない）
 #   python tools/asc.py --check            … 審査に出せるか確かめる（下書きの提出に入れてみるだけ。出さない）
 #   python tools/asc.py --submit           … 審査に出す。**本人の了承を得てから**
 # 鍵は tools/ios.py と同じ（~/.asc。画面には出さない）。
@@ -291,9 +293,24 @@ def intl_phone(p):
 CONTACT = ("contactFirstName", "contactLastName", "contactEmail", "contactPhone")
 
 
-def review(phone):
+def other_apps_contact():
+    """同じチームのほかのアプリの、いちばん新しい版の審査の連絡先（番号はここから Apple に写すだけで、どこにも残さない）"""
+    for app in get("apps?limit=50")["data"]:
+        if app["id"] == APP["id"]:
+            continue
+        for x in get(f"apps/{app['id']}/appStoreVersions?filter[platform]=IOS&limit=10")["data"]:
+            d = status(f"appStoreVersions/{x['id']}/appStoreReviewDetail")[1].get("data")
+            if d and d["attributes"].get("contactPhone"):
+                print("連絡先を写すもと:", app["attributes"]["name"], x["attributes"]["versionString"])
+                return {k: d["attributes"].get(k) for k in CONTACT}
+    raise SystemExit("ほかのアプリにも審査の連絡先がありません。電話番号を付けてください")
+
+
+def review(phone, from_other=False):
     v = version()
-    if phone:
+    if from_other:
+        a = other_apps_contact()
+    elif phone:
         holder = [u for u in get("users?limit=50")["data"] if "ACCOUNT_HOLDER" in u["attributes"].get("roles", [])][0]["attributes"]
         a = {"contactFirstName": holder["firstName"], "contactLastName": holder["lastName"], "contactEmail": holder["username"],
              "contactPhone": intl_phone(phone)}
@@ -408,7 +425,8 @@ if __name__ == "__main__":
         attach_build(args[args.index("--build") + 1])
     elif "--review" in args:
         i = args.index("--review")
-        review(args[i + 1] if i + 1 < len(args) else None)
+        nxt = args[i + 1] if i + 1 < len(args) and not args[i + 1].startswith("--") else None
+        review(nxt, "--from-other-apps" in args)
     elif "--check" in args:
         check()
     elif "--submit" in args:

@@ -45,7 +45,7 @@ appstore/             アイコン・起動画面・説明文（listing/ja.json�
 ```bash
 python tools/sync_web.py               # ウェブ版の最新を取り込む（必要なときだけ）
 git push
-python tools/ios.py --run upload       # GitHub の Mac で作って上げる（10分ほど）
+python tools/ios.py --run upload       # GitHub の Mac で作って上げる（10分ほど。混んでいて始まらないときは --intel を足す）
 python tools/ios.py --status --wait
 python tools/ios.py --builds           # App Store Connect に届いたビルドと TestFlight の状態
 python tools/asc.py --apply            # 説明文・カテゴリ・年齢制限・価格・配る国
@@ -58,6 +58,28 @@ python tools/asc.py --submit           # 審査に出す（本人の了承を得
 
 Apple の API キーは、アルゴリズムチェッカーと同じもの（~/.asc。管理者のキー）。`python tools/ios.py --secrets` で
 このリポジトリの GitHub の Secrets に入れる。**Claude は ~/.asc の中を読まない。**
+
+App Store Connect の「アプリの記録」は API では作れないので、ブラウザで作った（新規アプリ → iOS・名前・日本語・
+バンドル ID・SKU `openworldshogi`・アクセス制限なし）。「App のプライバシー」もブラウザでしか答えられない。
+
+## 状況（2026-12-17）
+
+- アプリの記録: 「オープンワールド将棋」（Apple ID 6848202033）。版 1.0.0「提出準備中」
+- 説明文（日本語・英語）・カテゴリ（ゲーム／ボード・ストラテジー）・年齢制限（すべて「なし」）・無料・配る国（中国本土をのぞく174）・
+  スクショ（iPhone 6.9インチと iPad 13インチを4枚ずつ、日本語と英語）は `asc.py` で入れた
+- 「App のプライバシー」は「データの収集なし」で保存した（**まだ公開していない**。公開は本人の了承を得てから）
+- GitHub の Mac: 2026-12-16 は Apple のチップの Mac（macos-26）が混んでいて、#1・#2 とも15分待っても始まらずに
+  打ち切られた（「The job was not acquired by Runner of type hosted even after multiple attempts」）。#3 から `--intel`
+- まだのこと: ビルドを版に付ける（`--build`）、審査の連絡先（`--review`。電話番号は本人に聞く）、プライバシーの公開、審査への提出
+
+### 決めたこと（本人に確かめたいこと）
+
+- 年齢制限の「ユーザー生成コンテンツ」は「なし」にした。ネット対戦で他の人の軍の名前（10文字まで。サーバーが不適切な語を伏せ字にする）
+  は見えるが、チャットは無いため。審査で聞かれたら「あり」に変える
+- 「データの収集なし」: ネット対戦の名前はサーバーのメモリに対戦中だけ置かれ、保存されない（ウェブ版のプライバシーポリシーと同じ）
+- ウェブ版のプライバシーポリシー（openworldshogi.com/privacy.html）は「localStorage を使っていない」と書いてあるが、
+  実際は表示の言語（`owsLang`）を保存している。また「GitHub Pages・jsDelivr」の記述はアプリには当たらない。直すならウェブ版（OWS）で
+- 著作権の表示は「2026 yoshi」（ゲームの中の「Created by yoshi」に合わせた）
 
 ## 書き方の約束
 
