@@ -18,7 +18,7 @@ www/                  アプリに入るゲーム。tools/sync_web.py がウェ�
   vendor/             React 18.3.1（jsDelivr から読んでいたもの）
   source.json         どのウェブ版から作ったか（OWS のコミット）
 tools/sync_web.py     ウェブ版（GitHub の oohare4480-glitch/OWS の main）から www/ を作り直す
-tools/make_icon.py    App Store のアイコン（ウェブ版の favicon-512 を 1024px に）と、起動画面の無地の絵を作る
+tools/make_icon.py    アイコン（黄楊の「王」の駒を、色とりどりの敵の駒＝将棋とチェスが囲む絵。駒の形・字体・木目はゲームと同じ）と、起動画面の無地の絵を作る
 tools/build_ios.sh    GitHub の Mac で iPhone アプリを作って App Store Connect に上げる
 .github/workflows/ios.yml  上を GitHub Actions で動かす（手で動かす）
 tools/ios.py          Windows から上を動かして待つ。Apple への ID の登録、Secrets、TestFlight のグループも
