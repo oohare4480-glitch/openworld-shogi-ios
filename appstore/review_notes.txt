@@ -6,7 +6,7 @@ How to try it (no account or login needed):
 3. Drag to move the view, pinch to zoom, and tap your pieces to move them. The arrow pad makes your whole army march. The x button at the top right pauses the game.
 
 All game files, fonts and scripts are bundled in the app. Playing against AI and watching work fully offline.
-"Online" connects to the developer's own game server (WebSocket, wss://ows-server-zibw.onrender.com) to play in a shared world with up to 60 armies. It needs no account; a player may enter an optional army name of up to 10 characters, which the server filters for inappropriate words. There is no chat.
+"Online" connects to the developer's own game server (WebSocket, wss://ows-server-zibw.onrender.com) to play in a shared world with up to 60 armies. It needs no account; a player may enter an optional army name of up to 10 characters, which the server filters for inappropriate words. There is no chat. The server goes to sleep when nobody is playing, so the first connection can take up to about a minute (the game shows "Connecting…" while it waits).
 No ads, no in-app purchases, no tracking, no analytics. The "Terms of Use" and "Privacy Policy" links open the developer's website (https://openworldshogi.com/) in Safari.
 
-日本語：将棋・チェスの駒の軍が最大200、同時に戦う戦略ボードゲームです。アカウントは不要です。AI対戦と観戦は通信なしで動きます。ネット対戦は作者のゲームサーバーにつなぎます（名前は任意・10文字まで・不適切な語はサーバーで伏せ字。チャットはありません）。
+日本語：将棋・チェスの駒の軍が最大200、同時に戦う戦略ボードゲームです。アカウントは不要です。AI対戦と観戦は通信なしで動きます。ネット対戦は作者のゲームサーバーにつなぎます（名前は任意・10文字まで・不適切な語はサーバーで伏せ字。チャットはありません）。ネット対戦のサーバーは、使われていないと眠るため、最初の接続に1分ほどかかることがあります。
