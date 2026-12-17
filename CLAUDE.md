@@ -74,7 +74,8 @@ App Store Connect の「アプリの記録」は API では作れないので、
   get-task-allow は false）。Apple から「2027年4月からは iOS 27 の SDK（Xcode 27）で作ったものしか上げられない」と注意が出ている
 - TestFlight: 内部テストのグループ「自分のテスト」（すべてのビルドを自動で配る）を作り、アカウントの持ち主を入れた（`ios.py --testflight`）。
   ビルド 3 は「テスト中」で、Apple から本人の Apple ID に招待のメールが出た（テスターの状態は INVITED）
-- ビルド 3 は版 1.0.0 に付けた（`asc.py --build 3`）
+- 2026-12-17 にアイコンを作り直し（`tools/make_icon.py`）、ビルド 4 として上げた（Intel の Mac で6分）。
+  ビルド 4 を版 1.0.0 に付け直した（`asc.py --build 4`）。TestFlight の「自分のテスト」にも入っている
 - まだのこと（どちらも本人の了承が要る）: 審査の連絡先（`--review --from-other-apps` でアルゴリズムチェッカーと同じ連絡先を写すか、
   `--review <電話番号>`）、「App のプライバシー」の公開（ブラウザの「公開」ボタン）。そのあと `--check` → `--submit`
 
