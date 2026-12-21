@@ -1169,7 +1169,7 @@ function resolveSimultaneousMarch(W, movers, piecesOf) {
   const ev = { collisions: [], trampledTotal: 0, kingsKilled: [] };
   const cells = W.cells;
   // 持ち上げた駒を「軍・駒・行き先」の3つの配列で持つ(駒ごとにオブジェクトを作らない)
-  const Lm = [], Lp = [], Ld = [];
+  const Lm = [], Lp = [], Ld = [], Ls = [];
   if (piecesOf) {
     for (const m of movers) {
       const list = piecesOf.get(m.army.id);
@@ -1181,7 +1181,7 @@ function resolveSimultaneousMarch(W, movers, piecesOf) {
         const p = cells.get(k);
         if (!p || p.owner !== id) continue;
         cells.delete(k);
-        Lm.push(m); Lp.push(p); Ld.push(K(x + dx, y + dy));
+        Lm.push(m); Lp.push(p); Ld.push(K(x + dx, y + dy)); Ls.push(k);
       }
     }
   } else {
@@ -1192,13 +1192,44 @@ function resolveSimultaneousMarch(W, movers, piecesOf) {
       if (!m) continue;
       const ci = k.indexOf(",");
       liftedKeys.push(k);
-      Lm.push(m); Lp.push(p); Ld.push(K(+k.slice(0, ci) + m.dx, +k.slice(ci + 1) + m.dy));
+      Lm.push(m); Lp.push(p); Ld.push(K(+k.slice(0, ci) + m.dx, +k.slice(ci + 1) + m.dy)); Ls.push(k);
     }
     for (const k of liftedKeys) cells.delete(k);
+  }
+  // 隣り合った敵の駒どうしが、互いのマスへ同時に進む「すれ違い」は、正面衝突として扱う(どちらか一方が踏み負ける)。
+  // 以前はすり抜けて入れ替わるだけだったので、×32の王どうしが隣で入れ替わり続け、いつまでも決着がつかなかった。
+  // 逆向きに進む軍の組があるときだけ調べる。
+  let gone = null;
+  const opp = new Set();
+  for (let a = 0; a < movers.length; a++) {
+    for (let b = a + 1; b < movers.length; b++) {
+      if (movers[a].dx === -movers[b].dx && movers[a].dy === -movers[b].dy) { opp.add(movers[a]); opp.add(movers[b]); }
+    }
+  }
+  if (opp.size) {
+    const fromIdx = new Map();
+    for (let i = 0; i < Ls.length; i++) if (opp.has(Lm[i])) fromIdx.set(Ls[i], i);
+    const wOf = (ar) => (0.35 + (ar.skill == null ? 0.6 : ar.skill)) * (1 + Math.min(2.5, (ar.kills || 0) * 0.05));
+    for (let i = 0; i < Ld.length; i++) {
+      if (!opp.has(Lm[i])) continue;
+      const j = fromIdx.get(Ld[i]);
+      if (j === undefined || j <= i || Ld[j] !== Ls[i] || Lm[j].army === Lm[i].army) continue;
+      if (gone && (gone.has(i) || gone.has(j))) continue;
+      const wi = wOf(Lm[i].army), wj = wOf(Lm[j].army);
+      const win = Math.random() * (wi + wj) < wi ? i : j, lose = win === i ? j : i;
+      (gone || (gone = new Set())).add(lose);
+      const winArmy = Lm[win].army, loserArmy = Lm[lose].army, lp = Lp[lose];
+      ev.collisions.push({ winner: winArmy, loser: loserArmy, piece: lp });
+      if (lp.t === "K") {
+        ev.kingsKilled.push({ id: loserArmy.id, by: winArmy.id });
+        addKillGrowth(winArmy, loserArmy.kills || 0);
+      }
+    }
   }
   // 行き先ごとにまとめる。衝突したマスだけ配列にする。
   const byDest = new Map();
   for (let i = 0; i < Ld.length; i++) {
+    if (gone !== null && gone.has(i)) continue;
     const dk = Ld[i];
     const cur = byDest.get(dk);
     if (cur === undefined) byDest.set(dk, i);
@@ -2498,7 +2529,27 @@ function OpenWorldShogi() {
     for (const a of dueThisFrame) {
       if (processed > 0 && Date.now() - frameStart > FRAME_BUDGET_MS) break;
       processed++;
-      if (a.aiRampage) { a.lastMove = t; continue; } // 王一人で暴走中は、駒を打たずに走るだけ
+      if (a.aiRampage) {
+        // 王一人で暴走中は、駒を打たずに走るだけ。ただし、王の利きに敵の王がいれば取る
+        // (同じ速さで並んで走ると、進軍だけではいつまでも追いつけないため)
+        a.lastMove = t;
+        const kp = a.kingKey ? W2.cells.get(a.kingKey) : null;
+        if (kp && kp.owner === a.id && kp.t === "K") {
+          const ci = a.kingKey.indexOf(","), kx = +a.kingKey.slice(0, ci), ky = +a.kingKey.slice(ci + 1);
+          for (const [tx, ty] of legalMovesFrom(W2.cells, kx, ky, a.facing, a.zone ? a.zone.set : new Set())) {
+            const v = W2.cells.get(K(tx, ty));
+            if (!v || v.t !== "K" || v.owner === a.id) continue;
+            applyAction(W2, a, { kind: "move", fx: kx, fy: ky, tx, ty });
+            a.lastAction = t;
+            const dead = W2.armies.find((x) => x.id === v.owner);
+            addKillGrowth(a, dead ? dead.kills || 0 : 0);
+            handleDefeat(W2, dead, a);
+            break;
+          }
+        }
+        if (W2.over) return;
+        continue;
+      }
       try {
         a.lastMove = t;
         const rot = aiWantRotation(W2, a, kings);
