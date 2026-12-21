@@ -187,6 +187,76 @@ const SPEED_STEPS = [
 ];
 // 配置駒が減る間隔(ミリ秒)。4倍は10秒、16倍は1秒、32倍は0.5秒(進軍1回あたりの減り方は16倍と同じ)。
 function speedDecayInterval(m) { return m >= 32 ? 500 : m >= 16 ? 1000 : 10000; }
+// AIの軍の性格。倍速の使い方(×32の特攻と、王一人になったときの暴走)に個体差をつける。
+//   w: 出やすさ  boost: ×4・×16を選ぶ確率の倍率  hold: ×16以上で走っていて配置駒がこれより減ったら×4に落とす(0は落とさず、駒が尽きるまで走る)
+//   kami: 特攻(×32)の条件 { r: 敵の王までの距離, min: 要る配置駒, p: 15秒ごとの確率 }
+//   alone: 王一人になったときの暴走 { m: 倍率, loot: 残骸(持ち駒になる駒)を集めに走る, charge: この距離に敵の王がいたら残骸より王へ突っ込む,
+//          flee: 敵の王がこの距離まで来たら止まって駒を打ち、守りを固める(0は止まらない),
+//          enough: 暴走を始めてから持ち駒がこれだけ増えたら止まって立て直す, p: 王一人のとき暴走を始める確率(2秒ごと) }
+//   冷静: 王一人になると、敵の王がいないところで持ち駒を集め、敵が来たら止まって守る
+//   勇猛: ×32で特攻し、王一人になっても持ち駒を集めて回る。近くに敵の王がいれば突っ込む
+//   狂暴: すぐ×32で特攻し、王一人でも×32のまま敵の王へ突っ込み続ける
+const AI_TEMPERS = [
+  { id: "cautious", ja: "慎重", en: "Cautious", w: 25, boost: 0.5, hold: 16, kami: null, alone: null },
+  { id: "steady", ja: "冷静", en: "Steady", w: 35, boost: 1, hold: 10, kami: { r: 10, min: 16, p: 0.15 }, alone: { m: 16, loot: true, charge: 0, flee: 40, enough: 8, p: 0.3 } },
+  { id: "bold", ja: "勇猛", en: "Bold", w: 25, boost: 1.5, hold: 0, kami: { r: 18, min: 8, p: 0.4 }, alone: { m: 32, loot: true, charge: 20, flee: 0, enough: 15, p: 0.6 } },
+  { id: "berserk", ja: "狂暴", en: "Berserk", w: 15, boost: 2, hold: 0, kami: { r: 30, min: 3, p: 0.7 }, alone: { m: 32, loot: false, charge: 0, flee: 0, enough: Infinity, p: 1 } },
+];
+const AI_TEMPER_TOTAL = AI_TEMPERS.reduce((sum, x) => sum + x.w, 0);
+// 軍の性格(はじめて聞かれたときに、出やすさに応じて決める)
+function aiTemper(a) {
+  if (!a.temper) {
+    let r = Math.random() * AI_TEMPER_TOTAL;
+    a.temper = AI_TEMPERS[AI_TEMPERS.length - 1].id;
+    for (const x of AI_TEMPERS) if ((r -= x.w) < 0) { a.temper = x.id; break; }
+  }
+  return AI_TEMPERS.find((x) => x.id === a.temper) || AI_TEMPERS[1];
+}
+function handPieceCount(a) {
+  let n = 0;
+  for (const k in a.hand || {}) n += a.hand[k];
+  return n;
+}
+// AIの軍の配置駒が尽きた(王一人になった)。性格によっては、倍速のまま暴走する(暴走を始めたら true)。
+function aiStartRampage(a) {
+  const al = aiTemper(a).alone;
+  if (!al) return false;
+  a.aiRampage = true;
+  a.rampageFrom = handPieceCount(a);
+  a.speedMult = al.m;
+  a.aiDest = null;
+  return true;
+}
+// 王一人のAIの見直し(約2秒ごと)。暴走中の軍は、敵の王が近づいたり持ち駒が集まったりしたら止まって駒を打ち、守りを固める。
+// 止まっている王一人の軍は、性格によって暴走を始める。
+function aiReviewRampage(W, kings) {
+  for (const a of W.armies) {
+    if (!a.alive || a.neutral || a.human || a.id === W.playerId) continue;
+    const al = aiTemper(a).alone;
+    if (!al) continue;
+    const lone = W.cells.countOf(a.id) <= 1;
+    if (!a.aiRampage && !(lone && (a.speedMult || 1) === 1)) continue;
+    const kp0 = kings.get(a.id) || a.center;
+    let dNear = Infinity;
+    for (const [oid, okp] of kings) {
+      if (oid === a.id) continue;
+      const oa = W.armies[oid];
+      if (!oa || !oa.alive) continue;
+      const d = Math.max(Math.abs(okp[0] - kp0[0]), Math.abs(okp[1] - kp0[1]));
+      if (d < dNear) dNear = d;
+    }
+    const hand = handPieceCount(a);
+    if (a.aiRampage) {
+      if (!lone || (al.flee && dNear <= al.flee) || hand - (a.rampageFrom || 0) >= al.enough) {
+        a.aiRampage = false;
+        a.speedMult = 1;
+        a.aiDest = null;
+      }
+    } else if ((!al.flee || dNear > al.flee * 2) && Math.random() < al.p) {
+      aiStartRampage(a);
+    }
+  }
+}
 function marchCountdown(army, t, anchor) {
   const interval = MARCH_INTERVAL / (army && army.speedMult ? army.speedMult : 1);
   return Math.max(0, interval - (t - anchor) % interval) / 1e3;
@@ -797,6 +867,8 @@ function spawnNewArmy(W, onBoardCache, forceKind) {
     name,
     color: makeColor(id),
     flankBias,
+    temper: null,
+    aiRampage: false,
     speedMult: 1,
     decayNext: 0,
     decayMult: 1,
@@ -1048,7 +1120,13 @@ function marchDirFor(W, a, kings, myPieces, lootGrid) {
     }
     bd = bdReal;
     const tnow = now();
-    if (a.aiDest && tnow < (a.aiDestHold || 0) && !(kp && bd <= 30)) {
+    const roam = a.aiRampage ? aiTemper(a).alone : null;
+    if (roam && roam.loot && !(kp && bd <= roam.charge)) {
+      // 王一人で持ち駒を集めて回る軍は、(すぐ近くの王に突っ込む性格でなければ)一番近い残骸へ走る
+      const loot = nearestLoot(W, a, typeof lootGrid === "function" ? lootGrid() : lootGrid, 1);
+      if (loot) dest = loot.pos;
+    }
+    if (!dest && a.aiDest && tnow < (a.aiDestHold || 0) && !(kp && bd <= 30)) {
       const dd = Math.max(Math.abs(a.aiDest[0] - a.center[0]), Math.abs(a.aiDest[1] - a.center[1]));
       if (dd > 2) dest = a.aiDest;
       else a.aiDest = null;
@@ -2261,6 +2339,8 @@ function OpenWorldShogi() {
           // AIの倍速判断(15秒ごと)
           for (const a of W2.armies) {
             if (!a.alive || a.neutral || a.id === W2.playerId) continue;
+            if (a.aiRampage) continue; // 王一人で暴走中の軍は、2秒ごとの見直し(aiReviewRampage)に任せる
+            const tp = aiTemper(a);
             const list = byOwner.get(a.id);
             const ownCount = list ? Math.max(0, list.length - 1) : 0; // 王の分を引く
             let dNear = Infinity;
@@ -2272,9 +2352,13 @@ function OpenWorldShogi() {
               if (d < dNear) dNear = d;
             }
             const nearKing = dNear <= 100;
-            if (dNear <= 35 && ownCount >= 20 && Math.random() < 0.3) a.speedMult = 16;
-            else if (nearKing && ownCount >= 8 && Math.random() < 0.3) a.speedMult = 4;
-            else if ((a.speedMult || 1) !== 1 && (!nearKing || ownCount < 5 || Math.random() < 0.25)) a.speedMult = 1;
+            const m0 = a.speedMult || 1;
+            // 特攻(×32)中は、狙った王が近いうちはやめない
+            if (m0 === 32 && tp.kami && ownCount > 0 && dNear <= tp.kami.r * 1.5) continue;
+            if (tp.kami && dNear <= tp.kami.r && ownCount >= tp.kami.min && Math.random() < tp.kami.p) a.speedMult = 32;
+            else if (dNear <= 35 && ownCount >= 20 && Math.random() < 0.3 * tp.boost) a.speedMult = 16;
+            else if (nearKing && ownCount >= 8 && Math.random() < 0.3 * tp.boost) a.speedMult = 4;
+            else if (m0 !== 1 && (!nearKing || ownCount < 5 || Math.random() < 0.25 / tp.boost)) a.speedMult = 1;
           }
         }
         // 残骸の位置索引は、残骸を探す軍がいたときだけ作る
@@ -2283,14 +2367,15 @@ function OpenWorldShogi() {
         const movers = [];
         for (const a of due) {
           const mine = byOwner.get(a.id) || [];
-          // AIの軍は、配置駒が王だけになったら倍速をやめる(人が動かす軍は王だけでも倍速で進める)
-          if ((a.speedMult || 1) > 1 && mine.length <= 1 && !a.human && a.id !== W2.playerId) {
+          // AIの軍は、配置駒が王だけになったら、性格によって暴走を始めるか、倍速をやめる
+          // (人が動かす軍は王だけでも倍速で進める)
+          if ((a.speedMult || 1) > 1 && mine.length <= 1 && !a.human && a.id !== W2.playerId && !a.aiRampage && !aiStartRampage(a)) {
             a.speedMult = 1;
             if (!isFullTick) continue;
           }
           const d = marchDirFor(W2, a, kings, mine, getLootGrid);
           if (d) movers.push({ army: a, dx: d[0], dy: d[1] });
-          else if ((a.speedMult || 1) > 1) a.speedMult = 1; // 進軍していない軍は倍速を維持しない
+          else if ((a.speedMult || 1) > 1) { a.speedMult = 1; a.aiRampage = false; } // 進軍していない軍は倍速を維持しない
         }
         if (movers.length) {
           const myMover = W2.playerId != null ? movers.find((m) => m.army.id === W2.playerId) : null;
@@ -2323,6 +2408,8 @@ function OpenWorldShogi() {
           }
         }
       }
+      // 王一人のAIの暴走の見直し(4単位=約1.9秒ごと)
+      if (W2.mode !== "openworld" && crossed(4)) aiReviewRampage(W2, kings);
     }
     if (!W2.over && W2.mode !== "openworld") {
       // 倍速中の軍は、配置している駒(王以外)の数を0.9倍(小数切り捨て)に減らす。
@@ -2363,11 +2450,13 @@ function OpenWorldShogi() {
           }
           const left = n - remove;
           if (left <= 0) {
-            // 配置駒が尽きた。AIの軍は等倍に戻す(人が動かす軍は王だけで倍速のまま進める)
-            if (!a.human && id !== W2.playerId) a.speedMult = 1;
+            // 配置駒が尽きた。AIの軍は性格によって暴走を始めるか、等倍に戻る(人が動かす軍は王だけで倍速のまま進める)
+            if (!a.human && id !== W2.playerId && !aiStartRampage(a)) a.speedMult = 1;
           } else if (id !== W2.playerId) {
-            if (a.speedMult >= 16 && left < 12) a.speedMult = 4;
-            else if (a.speedMult === 4 && left < 5) a.speedMult = 1;
+            // AIは駒が減ってきたら速さを落とす。どこまで粘るかは性格で変わる(狂暴な軍は落とさない)
+            const hold = aiTemper(a).hold;
+            if (a.speedMult >= 16 && left < hold) a.speedMult = 4;
+            else if (a.speedMult === 4 && left < Math.min(5, hold)) a.speedMult = 1;
           }
           if (id === W2.playerId) {
             W2.msg = left <= 0 ? tr(`配置駒が尽きた。${kingWord()}だけで進む`, "No board pieces left. Your king marches on alone.") : `倍速で配置駒を${remove}枚失った(残り${left}枚)`;
@@ -2409,6 +2498,7 @@ function OpenWorldShogi() {
     for (const a of dueThisFrame) {
       if (processed > 0 && Date.now() - frameStart > FRAME_BUDGET_MS) break;
       processed++;
+      if (a.aiRampage) { a.lastMove = t; continue; } // 王一人で暴走中は、駒を打たずに走るだけ
       try {
         a.lastMove = t;
         const rot = aiWantRotation(W2, a, kings);
@@ -3253,7 +3343,7 @@ function OpenWorldShogi() {
       en
       ? "Even with only your king left you can keep the speed: rush around alone to gather pieces for your hand. But a lone king is defenseless, and placing a piece takes 5 seconds, so choose between charging in as your army shrinks or holding your ground to meet the enemy."
       : `${kw}だけになっても倍速のまま進める。${kw}一人で駆け回って持ち駒を急いで集められるが、守る駒がいないので無防備になる。駒を1枚置くのに5秒かかるので、自軍を減らしながら特攻するか、その場に留まって守りを固め、敵を迎え撃つかを選ぼう。`],
-      tr("敵も同じように倍速で攻めてくる。", "Enemies speed up and attack the same way.")],
+      tr("敵の軍には性格がある。慎重な軍はあまり速めない。冷静な軍は王一人になると、敵のいないところで持ち駒を集め、敵の王が来たら止まって守る。勇猛な軍は×32で特攻し、王一人でも持ち駒を集めて回り、近くに王がいれば突っ込む。狂暴な軍は、王一人でも×32のまま敵の王へ突っ込み続ける。", "Enemy armies have tempers. Cautious ones rarely speed up. Steady ones, once only their king is left, gather pieces away from enemies and stop to defend when a king comes near. Bold ones charge in at ×32 and, even alone, roam to gather pieces and rush any king nearby. Berserk ones keep charging at enemy kings at ×32 even with only their king left.")],
     [tr("指し手", "Moves"), tr("移動・打ち・回転は5秒に1回。敵も側面への回り込みを仕掛けてくる。", "You can move, drop, or rotate once every 5 seconds. Enemies will try to flank you.")],
     [tr("一時停止", "Pause"), tr("対戦中に右上の✕を押すと一時停止。再開・観戦切替・タイトルへ戻るを選べる。", "Tap ✕ at the top right during a game to pause. Then resume, switch to watching, or go back to the title.")]
   );
@@ -3343,7 +3433,7 @@ function OpenWorldShogi() {
           player.kills > 0 && h("span", { style: { fontSize: 11, color: C.gold } }, tr("討王", "Kills "), player.kills, tr("(域", " (zone "), zoneSideFor(player), "²)")
         )
       : h("div", { className: "ows-scroll", style: { ...panelStyle, display: "flex", gap: 8, alignItems: "center", padding: "4px 10px", minHeight: 34, overflowX: "auto", touchAction: "pan-x", whiteSpace: "nowrap" } },
-          h("span", { style: { fontSize: 11, color: C.sub, whiteSpace: "nowrap", flexShrink: 0 } }, tr("注目: ", "Focus: "), focusArmy ? focusArmy.name : "-"),
+          h("span", { style: { fontSize: 11, color: C.sub, whiteSpace: "nowrap", flexShrink: 0 } }, tr("注目: ", "Focus: "), focusArmy ? focusArmy.name : "-", focusArmy && !focusArmy.human && !focusArmy.neutral && W.mode !== "openworld" ? tr(`(${aiTemper(focusArmy).ja})`, ` (${aiTemper(focusArmy).en})`) : ""),
           focusArmy && focusArmy.kills > 0 && h("span", { style: { fontSize: 11, color: C.gold, flexShrink: 0 } }, tr("討王", "Kills "), focusArmy.kills, tr("(域", " (zone "), zoneSideFor(focusArmy), "²)"),
           focusArmy && h("span", { style: { fontSize: 11, color: C.sub, whiteSpace: "nowrap", flexShrink: 0, marginLeft: 2 } }, tr("持ち駒", "Hand")),
           focusArmy && Object.keys(focusArmy.hand || {}).length === 0 && h("span", { style: { fontSize: 11, color: "#5b6553", flexShrink: 0 } }, tr("なし", "None")),
