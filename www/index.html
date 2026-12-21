@@ -175,7 +175,18 @@ const MAP_W = 480, MAP_H = 480;
 const ZONE_R_BASE = 4;
 const MOVE_COOLDOWN = 5e3;
 const MARCH_INTERVAL = 15e3;
-const MARCH_TICK_UNIT = MARCH_INTERVAL / 16; // 最小刻み(0.9375秒)。通常は16単位、16倍速は1単位ごとに進軍。
+const MARCH_TICK_UNIT = MARCH_INTERVAL / 32; // 最小刻み(0.46875秒)。等倍は32単位、32倍速は1単位ごとに進軍。
+// 進軍の倍率とその名前。倍速にすると、盤上の配置駒(王以外)が一定の間隔で0.9倍に減る。
+// 王だけになっても倍速のまま進める(持ち駒を急いで集められるが、守る駒がいなくなる)。
+// enFit は、英語の名前をボタンの幅(十字キーと同じ146を4等分)に収めるための横の縮め方(長い語だけ細くする)。
+const SPEED_STEPS = [
+  { m: 1, ja: "行軍", en: "march", enFit: 1 },
+  { m: 4, ja: "進軍", en: "advance", enFit: 0.84 },
+  { m: 16, ja: "進撃", en: "charge", enFit: 1 },
+  { m: 32, ja: "特攻", en: "kamikaze", enFit: 0.72 },
+];
+// 配置駒が減る間隔(ミリ秒)。4倍は10秒、16倍は1秒、32倍は0.5秒(進軍1回あたりの減り方は16倍と同じ)。
+function speedDecayInterval(m) { return m >= 32 ? 500 : m >= 16 ? 1000 : 10000; }
 function marchCountdown(army, t, anchor) {
   const interval = MARCH_INTERVAL / (army && army.speedMult ? army.speedMult : 1);
   return Math.max(0, interval - (t - anchor) % interval) / 1e3;
@@ -2240,9 +2251,9 @@ function OpenWorldShogi() {
       W2.lastUTick = uTick;
       // 前回処理した時点から「区切りをまたいだか」で判定する(取りこぼさず、遅れの連続進軍もしない)
       const crossed = (div) => Math.floor(uTick / div) > Math.floor(prevU / div);
-      const isFullTick = crossed(16);
-      // 等倍は16単位(15秒)、4倍速は4単位、16倍速は毎単位ごとに進軍。
-      const due = W2.armies.filter((a) => a.alive && crossed(16 / (a.speedMult || 1)));
+      const isFullTick = crossed(32);
+      // 等倍は32単位(15秒)、4倍速は8単位、16倍速は2単位、32倍速は毎単位ごとに進軍。
+      const due = W2.armies.filter((a) => a.alive && crossed(32 / (a.speedMult || 1)));
       if (due.length) {
         // 進軍する軍の駒の位置は索引から取り出す(盤面全体は見ない)
         const byOwner = new Map(due.map((a) => [a.id, coordsOf(W2.cells, a.id)]));
@@ -2272,8 +2283,8 @@ function OpenWorldShogi() {
         const movers = [];
         for (const a of due) {
           const mine = byOwner.get(a.id) || [];
-          // 配置駒が王だけになった軍は倍速できない
-          if ((a.speedMult || 1) > 1 && mine.length <= 1) {
+          // AIの軍は、配置駒が王だけになったら倍速をやめる(人が動かす軍は王だけでも倍速で進める)
+          if ((a.speedMult || 1) > 1 && mine.length <= 1 && !a.human && a.id !== W2.playerId) {
             a.speedMult = 1;
             if (!isFullTick) continue;
           }
@@ -2315,12 +2326,12 @@ function OpenWorldShogi() {
     }
     if (!W2.over && W2.mode !== "openworld") {
       // 倍速中の軍は、配置している駒(王以外)の数を0.9倍(小数切り捨て)に減らす。
-      // 4倍速は10秒ごと、16倍速は1秒ごと。減った駒は盤から消える。
+      // 4倍速は10秒ごと、16倍速は1秒ごと、32倍速は0.5秒ごと。減った駒は盤から消える。
       let dueDecay = null;
       for (const a of W2.armies) {
         const m = a.speedMult || 1;
         if (!a.alive || m <= 1) continue;
-        const interval = m >= 16 ? 1000 : 10000;
+        const interval = speedDecayInterval(m);
         const pending = a.decayNext || 0;
         if (a.decayMult !== m || pending <= t - interval) {
           const next = t + interval;
@@ -2343,6 +2354,7 @@ function OpenWorldShogi() {
           const a = W2.armies[id];
           const keys = keysOf.get(id) || [];
           const n = keys.length;
+          if (n <= 0) continue; // 配置駒はもう無い(王だけで進軍中)
           const remove = n - Math.floor(n * 0.9);
           for (let i = 0; i < remove; i++) {
             const j = i + Math.floor(Math.random() * (n - i));
@@ -2351,13 +2363,14 @@ function OpenWorldShogi() {
           }
           const left = n - remove;
           if (left <= 0) {
-            a.speedMult = 1;
+            // 配置駒が尽きた。AIの軍は等倍に戻す(人が動かす軍は王だけで倍速のまま進める)
+            if (!a.human && id !== W2.playerId) a.speedMult = 1;
           } else if (id !== W2.playerId) {
             if (a.speedMult >= 16 && left < 12) a.speedMult = 4;
             else if (a.speedMult === 4 && left < 5) a.speedMult = 1;
           }
           if (id === W2.playerId) {
-            W2.msg = left <= 0 ? "配置駒が尽きたので等倍に戻った" : `倍速で配置駒を${remove}枚失った(残り${left}枚)`;
+            W2.msg = left <= 0 ? tr(`配置駒が尽きた。${kingWord()}だけで進む`, "No board pieces left. Your king marches on alone.") : `倍速で配置駒を${remove}枚失った(残り${left}枚)`;
             if (W2.sel && !W2.cells.has(K(W2.sel.x, W2.sel.y))) W2.sel = null;
           }
         }
@@ -2569,7 +2582,7 @@ function OpenWorldShogi() {
     if (isNetGuest()) netSend({ type: "targetRel", rel });
     bump();
   }
-  // 進軍倍率を直接えらぶ(1x/4x/16x)。倍速は進軍中で、王以外の配置駒があるときだけ。
+  // 進軍倍率を直接えらぶ(×1 行軍・×4 進軍・×16 進撃・×32 特攻)。倍速は進軍中だけ(王だけになっても使える)。
   function setSpeed(m) {
     const W2 = g.current;
     if (W2.playerId === null || pausedRef.current) return;
@@ -2577,7 +2590,6 @@ function OpenWorldShogi() {
     if (!pl || !pl.alive) return;
     if (m > 1) {
       if (!pl.marchRel) { W2.msg = tr("停止中は倍速できない。", "You can't speed up while stopped."); bump(); return; }
-      if (W2.cells.countOf(pl.id) - 1 <= 0) { W2.msg = tr("配置駒がないので倍速できない。", "No board pieces, so you can't speed up."); bump(); return; }
     }
     pl.speedMult = m;
     if (isNetGuest()) netSend({ type: "speed", mult: m });
@@ -3154,8 +3166,6 @@ function OpenWorldShogi() {
   const marchRemain = marchCountdown(focusArmy, now(), W.marchAnchor);
   const remaining = W.armies.filter((a) => a.alive && a.id !== W.playerId).length;
   const hand = player ? player.hand || {} : {};
-  let myPieceCount = 0;
-  if (isPlay) myPieceCount = Math.max(0, W.cells.countOf(W.playerId) - 1);
   let marchStatus = null, marching = false;
   if (isPlay && player && player.alive) {
     if (player.marchRel && lastRelRef.current) {
@@ -3237,9 +3247,12 @@ function OpenWorldShogi() {
   introRows.push(
     [tr("進軍", "March"), tr("十字ボタンで方向を指定。全軍が15秒ごとに一斉前進し、止まった敵駒は踏み潰して捕獲。", "Pick a direction with the pad. Every army advances together every 15 seconds, trampling and capturing enemy pieces in the way."),
       en ? "If two pieces land on the same square, only one survives. Kings too." : `同じマスに衝突したら、生き残るのは一方だけ。${kw}も例外なし。`],
-    [tr("倍速", "Speed"), en
-      ? "You can march at 4x or 16x. At 4x your board pieces drop to 0.9× every 10 seconds, at 16x every second (the king is never lost). It needs board pieces and turns off when you stop marching."
-      : `進軍を倍速にできる。4倍は10秒ごと、16倍は1秒ごとに、盤上の配置駒が0.9倍に減る(${kw}は減らない)。配置駒がないと使えず、進軍を止めると等倍に戻る。`,
+    [tr("倍速", "Speed"), [en
+      ? "Speed up your march: ×1 March, ×4 Advance, ×16 Charge, ×32 Kamikaze. Your board pieces drop to 0.9× every 10 seconds at ×4, every second at ×16 and every half second at ×32 (the king is never lost). Stopping returns you to ×1."
+      : `進軍の速さを選べる。×1 行軍・×4 進軍・×16 進撃・×32 特攻。×4は10秒ごと、×16は1秒ごと、×32は0.5秒ごとに、盤上の配置駒が0.9倍に減る(${kw}は減らない)。進軍を止めると×1に戻る。`,
+      en
+      ? "Even with only your king left you can keep the speed: rush around alone to gather pieces for your hand. But a lone king is defenseless, and placing a piece takes 5 seconds, so choose between charging in as your army shrinks or holding your ground to meet the enemy."
+      : `${kw}だけになっても倍速のまま進める。${kw}一人で駆け回って持ち駒を急いで集められるが、守る駒がいないので無防備になる。駒を1枚置くのに5秒かかるので、自軍を減らしながら特攻するか、その場に留まって守りを固め、敵を迎え撃つかを選ぼう。`],
       tr("敵も同じように倍速で攻めてくる。", "Enemies speed up and attack the same way.")],
     [tr("指し手", "Moves"), tr("移動・打ち・回転は5秒に1回。敵も側面への回り込みを仕掛けてくる。", "You can move, drop, or rotate once every 5 seconds. Enemies will try to flank you.")],
     [tr("一時停止", "Pause"), tr("対戦中に右上の✕を押すと一時停止。再開・観戦切替・タイトルへ戻るを選べる。", "Tap ✕ at the top right during a game to pause. Then resume, switch to watching, or go back to the title.")]
@@ -3344,17 +3357,21 @@ function OpenWorldShogi() {
     h("div", { ref: wrapRef, style: { flex: 1, position: "relative", minHeight: 0 } },
       h("canvas", { ref: canvasRef, style: { display: "block", touchAction: "none" } }),
       isPlay && h("div", { style: { position: "absolute", bottom: 14, zIndex: 20, ...(dpadLeft ? { left: 14 } : { right: 14 }), display: "flex", flexDirection: "column", alignItems: "center", gap: 6 } },
-        // 進軍倍率: 1x / 4x / 16x を1回で選べる(十字キーと同じ幅に3等分)。フォントは他のボタンと同じ(継承)。
-        h("div", { role: "group", "aria-label": tr("進軍倍率", "March speed"), title: tr(`4倍:10秒ごと、16倍:1秒ごとに配置駒が0.9倍(${kingWord()}は減らない)。停止中や配置駒がない時は使えない`, "4x: every 10 s, 16x: every 1 s, your board pieces drop to 0.9× (the king is never lost). Unavailable while stopped or with no board pieces."), style: { display: "flex", gap: 4, width: 146 } },
-          [1, 4, 16].map((m) => {
+        // 進軍倍率: ×1 行軍 / ×4 進軍 / ×16 進撃 / ×32 特攻 を1回で選べる(4等分。上に倍率、下に名前)。
+        // 幅は十字キー(46×3+すき間4×2=146)とそろえる。英語の名前は長い語(advance・kamikaze)だけ横を細くして収める。フォントは他のボタンと同じ(継承)。
+        h("div", { role: "group", "aria-label": tr("進軍倍率", "March speed"), title: tr(`×4:10秒ごと、×16:1秒ごと、×32:0.5秒ごとに配置駒が0.9倍(${kingWord()}は減らない)。${kingWord()}だけでも使える。停止中は使えない`, "×4: every 10 s, ×16: every 1 s, ×32: every 0.5 s, your board pieces drop to 0.9× (the king is never lost). Works even with only your king left. Unavailable while stopped."), style: { display: "flex", gap: 4, width: 146 } },
+          SPEED_STEPS.map(({ m, ja, en: enName, enFit }) => {
             const cur = player.speedMult || 1;
             const on = cur === m;
-            const usable = m === 1 || (player.marchRel && myPieceCount > 0);
+            const usable = m === 1 || !!player.marchRel;
             return h("button", {
               key: m, onClick: () => setSpeed(m), disabled: !player.alive || (!usable && !on), "aria-pressed": on,
-              style: { ...dpadBtnStyle(false, on), width: "auto", flex: "1 1 0", height: 32, opacity: usable || on ? 1 : 0.45,
-                lineHeight: 1, fontSize: 15, fontWeight: 700, letterSpacing: 0.2 }
-            }, m + "x");
+              title: `×${m} ${tr(ja, enName)}`,
+              style: { ...dpadBtnStyle(false, on), width: "auto", flex: "1 1 0", height: 38, opacity: usable || on ? 1 : 0.45,
+                padding: 0, flexDirection: "column", gap: 2, lineHeight: 1, fontWeight: 700, minWidth: 0 }
+            },
+              h("span", { style: { fontSize: 12, letterSpacing: 0.1 } }, "×" + m),
+              h("span", { style: owsLang === "en" ? { fontSize: 8, display: "inline-block", whiteSpace: "nowrap", transform: enFit < 1 ? `scaleX(${enFit})` : undefined } : { fontSize: 10, letterSpacing: 0.5 } }, tr(ja, enName)));
           })
         ),
         h("div", { style: { display: "flex", gap: 4 } },

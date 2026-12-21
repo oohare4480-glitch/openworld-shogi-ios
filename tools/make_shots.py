@@ -133,11 +133,11 @@ def scene(pg, name, lang, dev):
         click(pg, "参戦" if ja else "Join battle")
         pg.wait_for_timeout(2500)
         # 十字ボタンの「前」で全軍を進ませ、進軍を4倍にして、敵とぶつかるところまで進める。
-        # 十字ボタンの並び: 1x・4x・16x・左・右・左前・前・右前・左・止・右・左後・後・右後
+        # 十字ボタンの並び: ×1・×4・×16・×32・左・右・左前・前・右前・左・止・右・左後・後・右後
         pad = pg.locator('[role=group][aria-label="進軍倍率"], [role=group][aria-label="March speed"]').locator("xpath=..")
-        pad.locator("button").nth(6).click(timeout=5000)
+        pad.locator("button").nth(7).click(timeout=5000)
         pg.wait_for_timeout(500)
-        pad.locator("button", has_text="4x").click(timeout=5000)
+        pad.locator("button", has_text="×4").click(timeout=5000)
         pg.wait_for_timeout(9000 if name == "army" else 12000)
         return
     raise SystemExit("知らない場面: " + name)
