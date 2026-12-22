@@ -695,7 +695,8 @@ function buildLootGrid(W) {
   }
   return { gw, gh: Math.ceil(MAP_H / LOOT_GRID), buckets };
 }
-function nearestLoot(W, a, grid, minDist) {
+// skip: 狙わない残骸のマス("x,y" の並び。進めなかった残骸など)
+function nearestLoot(W, a, grid, minDist, skip) {
   if (!grid) return null;
   const R = a.zone.r + 24;
   const lo = minDist || 0;
@@ -721,7 +722,10 @@ function nearestLoot(W, a, grid, minDist) {
           if (ax > R || ay > R) continue;
           const d = ax > ay ? ax : ay;
           if (d < lo) continue;
-          if (d < bd) { bd = d; best = [list[i], list[i + 1]]; }
+          if (d < bd) {
+            if (skip && skip.length && skip.includes(list[i] + "," + list[i + 1])) continue;
+            bd = d; best = [list[i], list[i + 1]];
+          }
         }
       }
     }
@@ -1103,29 +1107,38 @@ function marchDirFor(W, a, kings, myPieces, lootGrid) {
       return null;
     }
   } else {
-    let kp = null, bd = Infinity, bdReal = Infinity;
+    // 狙う敵の王(自分より強い軍は遠く見積もる)。近くに敵が何人もいても、狙いをころころ変えない
     const myK = a.kills || 0;
-    for (const [oid, okp] of kings) {
-      if (oid === a.id) continue;
-      const oa = W.armies[oid];
-      if (!oa || !oa.alive) continue;
-      const d = Math.max(Math.abs(okp[0] - a.center[0]), Math.abs(okp[1] - a.center[1]));
-      const gap = Math.max(0, (oa.kills || 0) - myK);
-      const eff = d * (1 + Math.min(3, gap * 0.12));
-      if (eff < bd) {
-        bd = eff;
-        bdReal = d;
-        kp = okp;
-      }
-    }
-    bd = bdReal;
+    const foe = aiPickFoe(W, a, kings, a.aiFoe, (okp, oa) =>
+      Math.max(Math.abs(okp[0] - a.center[0]), Math.abs(okp[1] - a.center[1])) * (1 + Math.min(3, Math.max(0, (oa.kills || 0) - myK) * 0.12)));
+    a.aiFoe = foe ? foe.id : null;
+    const kp = foe ? foe.kp : null;
+    const bd = kp ? Math.max(Math.abs(kp[0] - a.center[0]), Math.abs(kp[1] - a.center[1])) : Infinity;
     const tnow = now();
     const roam = a.aiRampage ? aiTemper(a).alone : null;
-    if (roam && roam.loot && !(kp && bd <= roam.charge)) {
-      // 王一人で持ち駒を集めて回る軍は、(すぐ近くの王に突っ込む性格でなければ)一番近い残骸へ走る
-      const loot = nearestLoot(W, a, typeof lootGrid === "function" ? lootGrid() : lootGrid, 1);
-      if (loot) dest = loot.pos;
+    // 王一人で走る軍は、軍の真ん中ではなく王そのものを行き先へ運ぶ(王と真ん中は少しずれていることがある)
+    let kx = a.center[0], ky = a.center[1];
+    if (roam && a.kingKey) {
+      const ci = a.kingKey.indexOf(",");
+      kx = +a.kingKey.slice(0, ci); ky = +a.kingKey.slice(ci + 1);
     }
+    const ox = kx - a.center[0], oy = ky - a.center[1];
+    if (roam && roam.loot && !(kp && bd <= roam.charge)) {
+      // 王一人で持ち駒を集めて回る軍は、(すぐ近くの王に突っ込む性格でなければ)王から一番近い残骸へ走る。
+      // 一度決めた残骸は、取るか無くなるまで狙い続ける(近くの残骸のあいだを行ったり来たりしない)
+      let lp = a.aiLoot;
+      if (lp) {
+        const q = W.cells.get(K(lp[0], lp[1]));
+        const qa = q ? W.armies[q.owner] : null;
+        if (!q || (qa && qa.alive)) lp = null;
+      }
+      if (!lp) {
+        const loot = nearestLoot(W, { id: a.id, zone: a.zone, center: [kx, ky] }, typeof lootGrid === "function" ? lootGrid() : lootGrid, 1, a.aiLootSkip);
+        lp = loot ? loot.pos : null;
+      }
+      a.aiLoot = lp;
+      if (lp) dest = [lp[0] - ox, lp[1] - oy];
+    } else a.aiLoot = null;
     if (!dest && a.aiDest && tnow < (a.aiDestHold || 0) && !(kp && bd <= 30)) {
       const dd = Math.max(Math.abs(a.aiDest[0] - a.center[0]), Math.abs(a.aiDest[1] - a.center[1]));
       if (dd > 2) dest = a.aiDest;
@@ -1149,6 +1162,8 @@ function marchDirFor(W, a, kings, myPieces, lootGrid) {
       a.aiDest = dest;
       a.aiDestHold = tnow + MARCH_INTERVAL * 6;
     }
+    // 王一人で走る軍は、王が行き先に着くようにずらす(残骸のときは、もうずらしてある)
+    if (roam && dest && !a.aiLoot) dest = [dest[0] - ox, dest[1] - oy];
   }
   if (!dest) return null;
   const sx = Math.sign(dest[0] - a.center[0]), sy = Math.sign(dest[1] - a.center[1]);
@@ -1163,7 +1178,30 @@ function marchDirFor(W, a, kings, myPieces, lootGrid) {
     if (!zoneFits(a.center[0] + mx, a.center[1] + my, zr, a.zf != null ? a.zf : a.facing, a.kind)) continue;
     return [mx, my];
   }
+  // 狙った残骸へ進めない(盤の端など)ときは、その残骸をしばらく狙わない
+  if (a.aiLoot) {
+    const skip = a.aiLootSkip || (a.aiLootSkip = []);
+    skip.push(K(a.aiLoot[0], a.aiLoot[1]));
+    if (skip.length > 4) skip.shift();
+    a.aiLoot = null;
+  }
   return null;
+}
+// 敵の王の中から、score(距離など)が一番小さい王を選ぶ。前に選んだ王(prevId)がまだ生きていれば、
+// 新しい候補が「2割以上、かつ3以上」小さいときだけ乗り換える(近くに敵が何人もいても、狙いがころころ変わらないように)。
+function aiPickFoe(W, a, kings, prevId, score) {
+  let best = null, cur = null;
+  for (const [oid, okp] of kings) {
+    if (oid === a.id) continue;
+    const oa = W.armies[oid];
+    if (!oa || !oa.alive) continue;
+    const s = score(okp, oa);
+    const e = { id: oid, kp: okp, s };
+    if (oid === prevId) cur = e;
+    if (!best || s < best.s) best = e;
+  }
+  if (cur && best !== cur && !(best.s < cur.s * 0.8 && best.s < cur.s - 3)) return cur;
+  return best;
 }
 function resolveSimultaneousMarch(W, movers, piecesOf) {
   const ev = { collisions: [], trampledTotal: 0, kingsKilled: [] };
@@ -1254,21 +1292,22 @@ function resolveSimultaneousMarch(W, movers, piecesOf) {
   }
   return ev;
 }
+// 一番近い敵の王(駒を向ける相手)。近くに敵が何人もいても、相手をころころ変えない
+function aiNearFoe(W, a, kings) {
+  const foe = aiPickFoe(W, a, kings, a.aiNear, (okp) => Math.abs(okp[0] - a.center[0]) + Math.abs(okp[1] - a.center[1]));
+  a.aiNear = foe ? foe.id : null;
+  return foe;
+}
 function aiWantRotation(W, a, kings) {
-  let kp = null, bd = Infinity;
-  for (const [oid, okp] of kings) {
-    if (oid === a.id) continue;
-    const oa = W.armies[oid];
-    if (!oa || !oa.alive) continue;
-    const d = Math.abs(okp[0] - a.center[0]) + Math.abs(okp[1] - a.center[1]);
-    if (d < bd) {
-      bd = d;
-      kp = okp;
-    }
-  }
-  if (!kp || bd > 26) return 0;
+  const foe = aiNearFoe(W, a, kings);
+  if (!foe || foe.s > 26) return 0;
+  const kp = foe.kp;
   const dx = kp[0] - a.center[0], dy = kp[1] - a.center[1];
-  const want = Math.abs(dx) >= Math.abs(dy) ? dx > 0 ? 1 : 3 : dy > 0 ? 2 : 0;
+  const ax = Math.abs(dx), ay = Math.abs(dy);
+  // 敵がほぼ斜め(縦と横の差が2マス以内)にいるときは、その2つの向きのどちらかを向いていれば、向きを変えない
+  // (敵が1マス動くたびに、左右に向きを変え続けないように)
+  if (ax && ay && Math.abs(ax - ay) <= 2 && (a.facing === (dx > 0 ? 1 : 3) || a.facing === (dy > 0 ? 2 : 0))) return 0;
+  const want = ax >= ay ? dx > 0 ? 1 : 3 : dy > 0 ? 2 : 0;
   if (want === a.facing) return 0;
   const diff = (want - a.facing + 4) % 4;
   return diff === 3 ? -1 : 1;
@@ -1332,17 +1371,9 @@ const AI_PIECE_CAP = 80;
 const AI_THREAT_PIECES = 60;
 function aiPickAction(W, army, kings, piecesByOwner) {
   if (!hasLocalBusiness(W, army, kings)) return null;
-  let nearestKp = null, nearestDist = Infinity;
-  for (const [oid, okp] of kings) {
-    if (oid === army.id) continue;
-    const oa = W.armies[oid];
-    if (!oa || !oa.alive) continue;
-    const d = Math.abs(okp[0] - army.center[0]) + Math.abs(okp[1] - army.center[1]);
-    if (d < nearestDist) {
-      nearestDist = d;
-      nearestKp = okp;
-    }
-  }
+  // 駒を寄せていく相手(向きを決めるときと同じ王。相手をころころ変えない)
+  const nearFoe = aiNearFoe(W, army, kings);
+  const nearestKp = nearFoe ? nearFoe.kp : null;
   const myKing0 = kings.get(army.id);
   let mine = piecesByOwner.get(army.id) || [];
   // 盤上の配置駒(王以外)が足りているか。減ったら持ち駒を打って立て直す判断に使う。
